@@ -10,10 +10,10 @@
 // a series -> summary -> results and the provisional table -> finish (publishes; front page shows it)
 // -> a finished session refuses changes -> reopen -> delete.
 // Cleans up after itself: the test session is deleted (which republishes web/data) and the test
-// member's passkeys are revoked. web/data/index.json keeps a new timestamp: `git checkout web/data`.
+// member's passkeys are revoked. Locally, web/data/index.json keeps a new timestamp: `git checkout web/data`.
+// Works against a deployed site too (the invite URL decides which).
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { launch, redeemInvite, sleep } from './lib/browser.mjs';
 
 const [inviteUrl, date = '2026-12-16'] = process.argv.slice(2);
@@ -21,6 +21,8 @@ if (!inviteUrl) { console.error('usage: node tools/e2e-entry.mjs <invite url> [y
 const origin = new URL(inviteUrl).origin;
 const year = date.slice(0, 4);
 const step = name => console.log(`✓ ${name}`);
+// The season as the site publishes it (works against a local or a deployed server).
+const publishedSeason = () => fetch(`${origin}/data/seasons/${year}.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json());
 
 // What a row on the entry page shows: name, chips, sum.
 const ROWS = `[...document.querySelectorAll('#rows .entry-row')].map(li => ({
@@ -153,7 +155,7 @@ try {
     await a.waitFor(`document.querySelector('#panel-session .results')`, 'session on the front page');
     const front = await a.evaluate(`document.getElementById('panel-session').textContent`);
     assert.match(front, /Første linje/);
-    const published = JSON.parse(readFileSync(new URL(`../web/data/seasons/${year}.json`, import.meta.url), 'utf8')).sessions.find(s => s.id === sessionId);
+    const published = (await publishedSeason()).sessions.find(s => s.id === sessionId);
     assert.deepEqual(published.results.map(r => r.scores), [[60, 52], [44, 38], [57, 0]]);
     step(`finished and published ${JSON.stringify(published.results.map(r => r.scores))} after confirming "${confirmText}"`);
 
@@ -162,7 +164,7 @@ try {
     await show(b);
     await b.waitFor(`document.body.classList.contains('is-final') && document.getElementById('tab-entry').hidden`, 'phone B read-only', 8000);
     assert.equal((await a.api('POST', `/api/sessions/${sessionId}/reopen`)).body.status, 'draft');
-    assert.ok(!JSON.parse(readFileSync(new URL(`../web/data/seasons/${year}.json`, import.meta.url), 'utf8')).sessions.some(s => s.id === sessionId), 'reopened session unpublished');
+    assert.ok(!(await publishedSeason()).sessions.some(s => s.id === sessionId), 'reopened session unpublished');
     await b.waitFor(`!document.body.classList.contains('is-final')`, 'phone B editable again', 20000);
     step('finished session refused changes (409); phone B went read-only, and editable again after reopening');
 
