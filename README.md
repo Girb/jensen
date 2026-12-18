@@ -38,9 +38,13 @@ The migration adds that 0 automatically; this has happened once, on 2007-12-09.
 ```
 web/                 the website (deploy this folder)
   index.html         front page: season table and latest session
+  slager.html        player page (?id=N): key figures, chart, seasons, every session
   css/site.css
   js/standings.js    table rules (pure, also used by tests)
+  js/playerstats.js  per-player statistics (pure, also used by tests)
   js/front.js        front page rendering
+  js/player.js       player page rendering
+  js/chart.js        small SVG line chart with crosshair tooltip
   js/data.js         loads web/data/*.json
   js/dom.js          tiny DOM helper and HTML sanitizer for session summaries
   img/
@@ -77,6 +81,9 @@ and adds a 0-series where a player played only one series.
 `export-mdb.ps1` needs the Microsoft Access Database Engine (ACE OLE DB), which is installed with Office.
 The Node scripts need Node 22.13 or later (built-in `node:sqlite`).
 
+Player statistics count from a player's first session. For players who have left the club, they stop
+at their last session. (The old page counted every session since 2006, including deleted ones.)
+
 ## Development
 
 ```powershell
@@ -87,6 +94,6 @@ npm test
 ## Roadmap
 
 1. ✅ Front page with migrated data (this)
-2. Player page (`Slager.aspx`) with statistics
+2. ✅ Player page (`slager.html?id=N`, replaces `Slager.aspx?id=N`) with statistics
 3. Login
 4. Entering scores (like today, or a new and better way)

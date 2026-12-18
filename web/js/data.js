@@ -29,3 +29,9 @@ export async function getPlayers() {
 }
 
 export const getSeason = year => versioned(`seasons/${year}.json`);
+
+/** All seasons, oldest first. */
+export async function getAllSeasons() {
+    const { years } = await getIndex();
+    return Promise.all([...years].sort((a, b) => a - b).map(getSeason));
+}

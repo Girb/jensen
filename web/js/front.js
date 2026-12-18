@@ -16,7 +16,8 @@ function displayName(player) {
     return nameCache.get(player.id);
 }
 
-const playerCell = player => h('span', { title: `${player.firstName} ${player.lastName} («${player.nick}»)` }, displayName(player));
+const playerCell = player =>
+    h('a', { href: `slager.html?id=${player.id}`, title: `${player.firstName} ${player.lastName} («${player.nick}»)` }, displayName(player));
 
 function listNames(ids, players) {
     const names = ids.map(id => displayName(players.get(id)));
