@@ -2,7 +2,8 @@
 // virtual authenticator from the DevTools protocol, so no phone or security key is needed.
 //
 //   1. Start the API:              dotnet run --project api
-//   2. Create an admin invite:     dotnet run --project api -- invite <player id> --admin
+//   2. Create an admin invite:     dotnet run --project api --no-build -- invite <player id> --admin
+//      Pick a player who is not you: the test removes that player's passkeys at the end.
 //   3. Run:                        node tools/e2e-passkeys.mjs <invite url> [other player id]
 //
 // Exercises: invite -> create passkey -> session -> sign out -> sign in -> admin invite for another

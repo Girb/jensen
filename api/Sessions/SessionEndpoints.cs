@@ -55,6 +55,7 @@ public static partial class SessionEndpoints
             c.Execute("INSERT INTO session (date, status, created_by, updated_at) VALUES ($date, 'draft', $by, $now)",
                 ("$date", req.Date), ("$by", PlayerId(user)), ("$now", Db.Now()));
             var newId = (int)c.QuerySingle("SELECT last_insert_rowid()", r => r.GetInt64(0));
+            AuditLog.Write(c, AuditLog.Actor(user), "session.create", newId, detail: new { date = req.Date });
             tx.Commit();
             return Results.Created($"/api/sessions/{newId}", Load(c, newId));
         });
@@ -76,6 +77,8 @@ public static partial class SessionEndpoints
                     return Problem("Ukjent slager.");
                 c.Execute("INSERT INTO series (session_id, player_id, score, entered_by, entered_at) VALUES ($s, $p, $score, $by, $now)",
                     ("$s", id), ("$p", req.PlayerId), ("$score", req.Score), ("$by", PlayerId(user)), ("$now", Db.Now()));
+                var seriesId = c.QuerySingle("SELECT last_insert_rowid()", r => r.GetInt64(0));
+                AuditLog.Write(c, PlayerId(user), "series.add", id, req.PlayerId, new { seriesId, score = req.Score });
                 return null;
             }));
 
@@ -83,20 +86,31 @@ public static partial class SessionEndpoints
             Mutate(db, id, c =>
             {
                 if (ValidateScore(req.Score) is { } bad) return bad;
-                var n = c.Execute("UPDATE series SET score = $score, entered_by = $by, entered_at = $now WHERE id = $sid AND session_id = $s",
-                    ("$score", req.Score), ("$by", PlayerId(user)), ("$now", Db.Now()), ("$sid", seriesId), ("$s", id));
-                return n == 0 ? Results.NotFound() : null;
+                if (FindSeries(c, id, seriesId) is not { } old) return Results.NotFound();
+                c.Execute("UPDATE series SET score = $score, entered_by = $by, entered_at = $now WHERE id = $sid",
+                    ("$score", req.Score), ("$by", PlayerId(user)), ("$now", Db.Now()), ("$sid", seriesId));
+                AuditLog.Write(c, PlayerId(user), "series.update", id, old.PlayerId, new { seriesId, from = old.Score, to = req.Score });
+                return null;
             }));
 
-        api.MapDelete("/{id:int}/series/{seriesId:int}", (int id, int seriesId, Db db) =>
+        api.MapDelete("/{id:int}/series/{seriesId:int}", (int id, int seriesId, ClaimsPrincipal user, Db db) =>
             Mutate(db, id, c =>
-                c.Execute("DELETE FROM series WHERE id = $sid AND session_id = $s", ("$sid", seriesId), ("$s", id)) == 0 ? Results.NotFound() : null));
+            {
+                if (FindSeries(c, id, seriesId) is not { } old) return Results.NotFound();
+                c.Execute("DELETE FROM series WHERE id = $sid", ("$sid", seriesId));
+                AuditLog.Write(c, PlayerId(user), "series.delete", id, old.PlayerId, new { seriesId, score = old.Score });
+                return null;
+            }));
 
-        api.MapPut("/{id:int}/summary", (int id, SummaryRequest req, Db db) =>
+        api.MapPut("/{id:int}/summary", (int id, SummaryRequest req, ClaimsPrincipal user, Db db) =>
             Mutate(db, id, c =>
             {
                 if (req.Text?.Length > 5000) return Problem("Referatet er for langt.");
-                c.Execute("UPDATE session SET summary = $html WHERE id = $id", ("$html", TextToHtml(req.Text)), ("$id", id));
+                var before = c.QuerySingle("SELECT summary FROM session WHERE id = $id", r => r.GetStringOrNull(0), ("$id", id));
+                var after = TextToHtml(req.Text);
+                if (after == before) return null;
+                c.Execute("UPDATE session SET summary = $html WHERE id = $id", ("$html", after), ("$id", id));
+                AuditLog.Write(c, PlayerId(user), "summary.update", id, detail: new { from = HtmlToText(before), to = HtmlToText(after) });
                 return null;
             }));
 
@@ -108,7 +122,8 @@ public static partial class SessionEndpoints
                 var perPlayer = c.Query("SELECT player_id, COUNT(*) FROM series WHERE session_id = $id GROUP BY player_id",
                     r => (Player: r.GetInt32(0), Count: r.GetInt32(1)), ("$id", id));
                 if (perPlayer.Count == 0) return Problem("Slagningen har ingen resultater.");
-                foreach (var (player, _) in perPlayer.Where(p => p.Count == 1))
+                var singles = perPlayer.Where(p => p.Count == 1).Select(p => p.Player).ToList();
+                foreach (var player in singles)
                     c.Execute("INSERT INTO series (session_id, player_id, score, entered_by, entered_at) VALUES ($id, $p, 0, $by, $now)",
                         ("$id", id), ("$p", player), ("$by", PlayerId(user)), ("$now", Db.Now()));
                 c.Execute("UPDATE series SET counted = 0 WHERE session_id = $id", ("$id", id));
@@ -119,6 +134,7 @@ public static partial class SessionEndpoints
                         WHERE rn <= 2)
                     """, ("$id", id));
                 c.Execute("UPDATE session SET status = 'final' WHERE id = $id", ("$id", id));
+                AuditLog.Write(c, PlayerId(user), "session.finalize", id, detail: new { players = perPlayer.Count, zeroAdded = singles });
                 return null;
             });
             if (result is IStatusCodeHttpResult { StatusCode: 200 }) publisher.Publish();
@@ -126,11 +142,12 @@ public static partial class SessionEndpoints
         });
 
         // Admin: reopen a final session for corrections (it disappears from the public pages meanwhile).
-        api.MapPost("/{id:int}/reopen", (int id, Db db, Publisher publisher) =>
+        api.MapPost("/{id:int}/reopen", (int id, ClaimsPrincipal user, Db db, Publisher publisher) =>
         {
             var result = Mutate(db, id, c =>
             {
                 c.Execute("UPDATE session SET status = 'draft' WHERE id = $id", ("$id", id));
+                AuditLog.Write(c, PlayerId(user), "session.reopen", id);
                 return null;
             }, requireDraft: false);
             if (result is IStatusCodeHttpResult { StatusCode: 200 }) publisher.Publish();
@@ -146,6 +163,12 @@ public static partial class SessionEndpoints
                 r => (Status: r.GetString(0), Series: r.GetInt32(1)), ("$id", id));
             if (s.Status is null) return Results.NotFound();
             if ((s.Status != "draft" || s.Series > 0) && !user.IsInRole("admin")) return Results.Forbid();
+            // The log keeps a copy of what is deleted, so a mistake (or mischief) can be put right.
+            var snapshot = c.QuerySingle("SELECT date, status, summary FROM session WHERE id = $id",
+                r => new { date = r.GetString(0), status = r.GetString(1), summary = r.GetStringOrNull(2) }, ("$id", id))!;
+            var series = c.Query("SELECT player_id, score, counted FROM series WHERE session_id = $id ORDER BY id",
+                r => new { playerId = r.GetInt32(0), score = r.GetInt32(1), counted = r.GetBoolean(2) }, ("$id", id));
+            AuditLog.Write(c, PlayerId(user), "session.delete", id, detail: new { snapshot.date, snapshot.status, snapshot.summary, series });
             c.Execute("DELETE FROM session WHERE id = $id", ("$id", id));   // series cascade
             tx.Commit();
             if (s.Status == "final") publisher.Publish();
@@ -182,6 +205,10 @@ public static partial class SessionEndpoints
             summary = s.Summary, summaryText = HtmlToText(s.Summary), series,
         };
     }
+
+    private static (int PlayerId, int Score)? FindSeries(SqliteConnection c, int sessionId, int seriesId) =>
+        c.QuerySingle("SELECT player_id, score FROM series WHERE id = $sid AND session_id = $s",
+            r => ((int, int)?)(r.GetInt32(0), r.GetInt32(1)), ("$sid", seriesId), ("$s", sessionId));
 
     private static IResult? ValidateScore(int score) =>
         score is < 0 or > MaxScore ? Problem($"En tier er mellom 0 og {MaxScore}.") : null;

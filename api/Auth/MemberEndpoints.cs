@@ -43,13 +43,14 @@ public static class MemberEndpoints
         });
 
         // Lost phone: remove all passkeys and sign the member out everywhere.
-        admin.MapDelete("/{playerId:int}/passkeys", (int playerId, Db db) =>
+        admin.MapDelete("/{playerId:int}/passkeys", (int playerId, ClaimsPrincipal user, Db db) =>
         {
             using var c = db.Open();
             using var tx = c.BeginTransaction();
             var removed = c.Execute("DELETE FROM passkey WHERE player_id = $id", ("$id", playerId));
             c.Execute("UPDATE account SET session_version = session_version + 1 WHERE player_id = $id", ("$id", playerId));
             c.Execute("DELETE FROM invite WHERE player_id = $id AND used_at IS NULL", ("$id", playerId));
+            AuditLog.Write(c, AuditLog.Actor(user), "passkeys.revoke", playerId: playerId, detail: new { removed });
             tx.Commit();
             return Results.Ok(new { removed });
         });

@@ -42,6 +42,7 @@
                 <button id="finish" class="btn primary" type="button">Avslutt slagning</button>
                 <button id="delete" class="btn danger small" type="button" hidden>Slett slagning</button>
             </div>
+            <p class="muted log-link">Alle endringer lagres med navn og tidspunkt. <a href="#resultat" id="to-history">Se endringsloggen</a></p>
         </section>
 
         <section id="panel-result" role="tabpanel" aria-labelledby="tab-result" hidden>
@@ -55,6 +56,10 @@
                 </div>
             </form>
             <div id="summary-view" class="session"><div class="summary" hidden></div></div>
+            <details id="history" class="history">
+                <summary>Endringslogg</summary>
+                <ol id="history-list" class="audit-log"><li class="loading">Laster …</li></ol>
+            </details>
         </section>
 
         <section id="panel-table" role="tabpanel" aria-labelledby="tab-table" hidden>
@@ -66,6 +71,7 @@
         <form method="dialog" id="edit-form">
             <h2 id="edit-title">Endre tier</h2>
             <input id="edit-score" class="score-input big" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" aria-label="Tier">
+            <p id="edit-meta" class="muted edit-meta"></p>
             <p id="edit-error" class="message"></p>
             <div class="dialog-actions">
                 <button class="btn primary" value="save">Lagre</button>

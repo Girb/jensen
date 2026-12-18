@@ -115,7 +115,7 @@ Members sign in with **passkeys** (Face ID, fingerprint or phone PIN); there are
 - To add another device, or after a lost phone, send a new link. "Fjern passkeys" removes them all and signs the member out everywhere.
 - The first admin is created from the command line:
   ```powershell
-  dotnet run --project api -- invite 11 --admin     # 11 = player id; prints the link
+  dotnet run --project api --no-build -- invite 11 --admin   # 11 = player id; prints the link. --no-build: works while the server runs
   ```
 - Verification uses ASP.NET Core's built-in WebAuthn (`PasskeyHandler`). Sessions are a 180-day, HttpOnly,
   SameSite=Strict cookie. State-changing API calls from other origins are refused, and sign-in is rate limited.
@@ -139,6 +139,21 @@ Any signed-in member can register results, live at the lane or afterwards from a
   any session and reopen a finished one for corrections.
 - Sessions are versioned (`session.version`); every change returns the full session.
 
+### Change log
+
+Everything done through the site is logged with the member's name and the time, in the `audit_log` table:
+starting, finishing, reopening and deleting sessions; every series added, corrected (old and new score) or deleted;
+summary edits (before and after); sign-ins; invites; and revoked passkeys.
+
+- Each entry is written in the same transaction as the change, so neither can be saved without the other.
+- The table is append-only: database triggers refuse updates and deletes. Deleting a session keeps its history,
+  and its delete entry holds a copy of the series and summary, so it can be restored by hand. Ids of sessions
+  and series are never reused (`AUTOINCREMENT`), so old entries can't be confused with new rows.
+- Members see it, which is the point: the session's history is under **Resultat**, the edit dialog says who last saved
+  the series and that the change is logged, and `logg.html` (linked from Registrer) lists everything,
+  optionally only corrections and deletions. Sign-ins are shown to admins only.
+- `tools/migrate.mjs` carries the log over when the database is rebuilt from the legacy `.mdb`.
+
 ## Development
 
 ```powershell
@@ -146,9 +161,10 @@ dotnet run --project api   # the full site + API at http://localhost:5080 (needs
 npm start                  # static files only, at http://localhost:8080
 npm test                   # table rules and player statistics
 
-# end-to-end tests (API running; each needs a fresh admin invite):
-node tools/e2e-passkeys.mjs (dotnet run --project api -- invite 11 --admin | Select-Object -Last 1)
-node tools/e2e-entry.mjs    (dotnet run --project api -- invite 11 --admin | Select-Object -Last 1)
+# end-to-end tests (API running; each needs a fresh admin invite). Use a player who is NOT you:
+# the tests remove that player's passkeys when they finish.
+node tools/e2e-passkeys.mjs (dotnet run --project api --no-build -- invite 17 --admin | Select-Object -Last 1)
+node tools/e2e-entry.mjs    (dotnet run --project api --no-build -- invite 17 --admin | Select-Object -Last 1)
 ```
 
 The entry test creates, finishes and deletes a session on 2026-12-16 (pass another date as a second argument),

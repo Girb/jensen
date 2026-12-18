@@ -10,6 +10,7 @@ import { api } from './api.js';
 import { getSession, renderSessionLink } from './auth.js';
 import { getIndex, getPlayers, getSeason } from './data.js';
 import { computeStandings, roundedAverage, MIN_ATTENDANCE } from './standings.js';
+import { fetchLog, logItems } from './auditlog.js';
 
 const MAX_SCORE = 90;
 const POLL_MS = 3000, POLL_FINAL_MS = 15000;
@@ -18,6 +19,7 @@ const $ = id => document.getElementById(id);
 const sessionId = Number(new URLSearchParams(location.search).get('id'));
 const nb = new Intl.NumberFormat('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const longDate = new Intl.DateTimeFormat('nb-NO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const stamp = new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const formatDate = iso => { const s = longDate.format(new Date(`${iso}T00:00:00Z`)); return s[0].toUpperCase() + s.slice(1); };
 const sum = xs => xs.reduce((a, b) => a + b, 0);
 
@@ -67,11 +69,16 @@ function applyState(next) {
     render();
 }
 
+// Changes go to the server one at a time, in the order they were made: a quickly typed round
+// arrives in typing order, so each slager's series keep their order.
+let queue = Promise.resolve();
+const inOrder = fn => { const run = queue.then(fn, fn); queue = run.catch(() => {}); return run; };
+
 /** Runs a change on the server. `settle` runs first, also on failure (clears optimistic UI). */
 async function mutate(method, path, body, settle) {
     busy++;
     try {
-        const next = await api(method, `/api/sessions/${sessionId}${path}`, body);
+        const next = await inOrder(() => api(method, `/api/sessions/${sessionId}${path}`, body));
         settle?.();
         applyState(next);
         return next;
@@ -145,6 +152,7 @@ function render() {
     renderResult(groups);
     renderSummary();
     renderTable(groups);
+    renderHistory();
     $('delete').hidden = isFinal() || !(count === 0 || isAdmin());
     $('finish').disabled = count === 0;
 }
@@ -338,6 +346,22 @@ function renderTable(groups) {
         h('p', { className: 'muted table-note' }, `${qualifiedCount} kvalifiserte slagere · minst ${MIN_ATTENDANCE} oppmøter for å oppnå poeng`));
 }
 
+// The session's change log, under the results. Loaded when opened, and refreshed on every change.
+let historyVersion = null;
+
+async function renderHistory() {
+    if (!$('history').open || historyVersion === state.version) return;
+    historyVersion = state.version;
+    try {
+        const { entries, more } = await fetchLog({ session: sessionId });
+        $('history-list').replaceChildren(...logItems(entries, players),
+            ...(more ? [h('li', { className: 'muted' }, h('a', { href: 'logg.html' }, 'Eldre endringer i den samlede loggen'))] : []));
+    } catch (err) {
+        historyVersion = null;
+        $('history-list').replaceChildren(h('li', { className: 'error' }, err.message));
+    }
+}
+
 // ---------- Actions ----------
 
 function addPlayer(id) {
@@ -385,6 +409,10 @@ async function editSeries(id, series) {
     const n = seriesByPlayer().get(id)?.findIndex(s => s.id === series.id) ?? 0;
     $('edit-title').textContent = `${fullName(id)} · ${Math.max(n, 0) + 1}. tier`;
     $('edit-error').textContent = '';
+    $('edit-meta').textContent = [
+        series.enteredBy ? `Sist lagret av ${fullName(series.enteredBy)}${series.enteredAt ? `, ${stamp.format(new Date(series.enteredAt))}` : ''}.` : '',
+        'Endringen lagres i loggen med ditt navn.',
+    ].filter(Boolean).join(' ');
     input.value = series.score;
     const answer = await openDialog(dialog, () => input.select());
     if (answer === 'save') {
@@ -547,6 +575,8 @@ async function main() {
     window.addEventListener('beforeunload', e => { if (busy || summaryDirty) e.preventDefault(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
     setupTabKeys();
+    $('history').addEventListener('toggle', renderHistory);
+    $('to-history').addEventListener('click', () => { $('history').open = true; });
 
     applyState(first);
     route();

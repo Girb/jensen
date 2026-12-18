@@ -30,6 +30,7 @@ public sealed class Invites(Db db)
             """,
             ("$hash", Hash(token)), ("$player", playerId), ("$role", role), ("$by", createdBy),
             ("$now", Db.Now()), ("$expires", expires.ToString("yyyy-MM-ddTHH:mm:ssZ")));
+        AuditLog.Write(c, createdBy, "invite.create", playerId: playerId, detail: new { role });
         tx.Commit();
         return (token, expires);
     }

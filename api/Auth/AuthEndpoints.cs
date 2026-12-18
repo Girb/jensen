@@ -20,7 +20,8 @@ public static class AuthEndpoints
 
     public static void MapAuthEndpoints(this WebApplication app)
     {
-        var api = app.MapGroup("/api").RequireRateLimiting("auth");
+        var api = app.MapGroup("/api");
+        // Rate limited: the passkey ceremonies and invite lookups (guessing), not "who am I", which every page asks.
 
         // Who am I? 200 with the member, or 204 when signed out.
         api.MapGet("/session", (ClaimsPrincipal user) =>
@@ -30,7 +31,7 @@ public static class AuthEndpoints
         {
             var result = await passkeys.MakeRequestOptionsAsync(null, http);
             return Options(result.RequestOptionsJson, Protect(dp, new CeremonyState("login", result.AssertionState ?? "", null)));
-        });
+        }).RequireRateLimiting("auth");
 
         api.MapPost("/session", async (CeremonyRequest req, HttpContext http, IPasskeyHandler<Member> passkeys,
                                         IDataProtectionProvider dp, Db db, ILogger<Program> log) =>
@@ -48,10 +49,14 @@ public static class AuthEndpoints
                 return Problem("Fant ingen gyldig passkey for kniksen.no.");
             }
 
-            using (var c = db.Open()) MemberStore.SavePasskey(c, result.User.PlayerId, result.Passkey);   // sign count, last used
+            using (var c = db.Open())
+            {
+                MemberStore.SavePasskey(c, result.User.PlayerId, result.Passkey);   // sign count, last used
+                AuditLog.Write(c, result.User.PlayerId, "signin");
+            }
             await SignIn(http, result.User);
             return Results.Ok(SessionInfo(http.User));
-        });
+        }).RequireRateLimiting("auth");
 
         api.MapDelete("/session", async (HttpContext http) =>
         {
@@ -62,7 +67,8 @@ public static class AuthEndpoints
         // --- Invites: create a passkey from a one-time link -----------------------------------
 
         api.MapGet("/invites/{token}", (string token, Invites invites) =>
-            invites.Find(token) is { } i ? Results.Ok(new { i.FirstName, i.LastName }) : Results.NotFound());
+            invites.Find(token) is { } i ? Results.Ok(new { i.FirstName, i.LastName }) : Results.NotFound())
+            .RequireRateLimiting("auth");
 
         api.MapPost("/invites/{token}/options", async (string token, HttpContext http, Invites invites,
                                                        IPasskeyHandler<Member> passkeys, IDataProtectionProvider dp) =>
@@ -76,7 +82,7 @@ public static class AuthEndpoints
             }, http);
             var state = new CeremonyState("register", result.AttestationState ?? "", Convert.ToBase64String(invite.TokenHash));
             return Options(result.CreationOptionsJson, Protect(dp, state));
-        });
+        }).RequireRateLimiting("auth");
 
         api.MapPost("/invites/{token}/passkey", async (string token, CeremonyRequest req, HttpContext http, Invites invites,
                                                        IPasskeyHandler<Member> passkeys, MemberStore members,
@@ -102,11 +108,12 @@ public static class AuthEndpoints
             {
                 if (!invites.Redeem(invite, c)) return Results.NotFound();
                 MemberStore.SavePasskey(c, invite.PlayerId, result.Passkey);
+                AuditLog.Write(c, invite.PlayerId, "invite.redeem", playerId: invite.PlayerId, detail: new { role = invite.Role });
                 tx.Commit();
             }
             await SignIn(http, members.Find(invite.PlayerId)!);
             return Results.Ok(SessionInfo(http.User));
-        });
+        }).RequireRateLimiting("auth");
     }
 
     // --- Cookie session -----------------------------------------------------------------------

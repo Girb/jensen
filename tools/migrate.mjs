@@ -68,12 +68,12 @@ for (const s of singles) {
 }
 db.exec('COMMIT');
 
-// Sign-in data (accounts, passkeys, invites) lives only in the SQLite database, so carry it
-// over from the previous file when re-migrating from the legacy .mdb.
+// Sign-in data (accounts, passkeys, invites) and the audit log live only in the SQLite database,
+// so carry them over from the previous file when re-migrating from the legacy .mdb.
 if (existsSync(dest)) {
     db.exec(`ATTACH DATABASE '${dest.replaceAll("'", "''")}' AS old`);
     db.exec('BEGIN');
-    for (const table of ['account', 'invite', 'passkey']) {
+    for (const table of ['account', 'invite', 'passkey', 'audit_log']) {
         if (!db.prepare(`SELECT 1 FROM old.sqlite_master WHERE type = 'table' AND name = ?`).get(table)) continue;
         const oldCols = new Set(db.prepare(`SELECT name FROM pragma_table_info(?, 'old')`).all(table).map(c => c.name));
         const cols = db.prepare(`SELECT name FROM pragma_table_info(?, 'main')`).all(table)

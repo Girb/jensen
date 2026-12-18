@@ -1,7 +1,8 @@
 // End-to-end test of score entry (registrer.html, slagning.html and /api/sessions) in headless Edge/Chrome.
 //
 //   1. Start the API:              dotnet run --project api
-//   2. Create an admin invite:     dotnet run --project api -- invite <player id> --admin
+//   2. Create an admin invite:     dotnet run --project api --no-build -- invite <player id> --admin
+//      Pick a player who is not you: the test removes that player's passkeys at the end.
 //   3. Run:                        node tools/e2e-entry.mjs <invite url> [date]
 //
 // Two tabs act as two phones at the lane. Exercises: start a session -> add slagere -> enter series
@@ -104,6 +105,9 @@ try {
     await b.waitFor(`document.getElementById('edit').open`, 'edit dialog');
     await b.evaluate(`document.getElementById('edit-score').value = '57'; document.querySelector('#edit button[value=save]').click()`);
     await b.waitFor(`!document.getElementById('edit').open`, 'dialog closed');
+    await sleep(500);
+    const bToast = await b.evaluate(`document.getElementById('toast').hidden ? '' : document.getElementById('toast').textContent`);
+    assert.equal(bToast, '', 'phone B error');
     await show(a);
     await a.waitFor(`document.querySelectorAll('#rows .entry-row')[1].querySelector('.chip').textContent === '57'`, 'phone A sees the correction', 8000);
     await a.evaluate(`[...document.querySelectorAll('#rows .entry-row')[1].querySelectorAll('.chip')].find(c => c.textContent === '41').click()`);
@@ -126,6 +130,16 @@ try {
     await a.evaluate(`location.hash = '#tabell'`);
     await a.waitFor(`document.querySelectorAll('#table tbody tr').length > 3`, 'table tab');
     step(`results: ${result.join(' | ')}; summary saved as HTML; table shows ${await a.evaluate(`document.querySelectorAll('#table tbody tr:not(.divider)').length`)} slagere`);
+
+    // 6b. The change log under the results names who did what.
+    await a.evaluate(`location.hash = '#resultat'`);
+    await a.evaluate(`document.getElementById('history').open = true`);
+    await a.waitFor(`document.querySelectorAll('#history-list li time').length >= 10`, 'session history');
+    const history = await a.evaluate(`[...document.querySelectorAll('#history-list li')].map(li => li.querySelector('.log-text').textContent)`);
+    assert.ok(history.some(t => /endret .+ fra 50 til 57/.test(t)), 'correction logged');
+    assert.ok(history.some(t => /slettet 41 for/.test(t)), 'deletion logged');
+    assert.ok(history.every(t => t.startsWith(me.name)), 'every entry names the member');
+    step(`history: ${history.length} entries, e.g. "${history.find(t => /fra 50 til 57/.test(t))}"`);
 
     // 7. Finish: the confirmation names who has one series (gets a 0) and who has extras; then the front page shows it.
     await a.evaluate(`location.hash = ''`);
@@ -153,9 +167,17 @@ try {
     step('finished session refused changes (409); phone B went read-only, and editable again after reopening');
 
     assert.equal((await a.api('DELETE', `/api/sessions/${sessionId}`)).status, 204);
+    const log = (await a.api('GET', `/api/log?session=${sessionId}`)).body.entries;
+    const changesOnly = (await a.api('GET', `/api/log?session=${sessionId}&changes=true`)).body.entries;
+    const deleted = sessionId;
     sessionId = null;
+    assert.equal(log[0].action, 'session.delete');
+    assert.equal(log[0].detail.series.length, 7, 'the delete entry keeps a copy of the series');
+    assert.deepEqual([...new Set(log.map(e => e.action))].sort(),
+        ['series.add', 'series.delete', 'series.update', 'session.create', 'session.delete', 'session.finalize', 'session.reopen', 'summary.update']);
+    assert.ok(changesOnly.every(e => !['series.add', 'session.create'].includes(e.action)) && changesOnly.length === 5, `changes: ${changesOnly.map(e => e.action)}`);
     await sleep(100);
-    step('test session deleted');
+    step(`test session ${deleted} deleted; its log (${log.length} entries) remains, with a copy of the ${log[0].detail.series.length} series`);
 
     console.log('\nAll score-entry checks passed.');
 } catch (err) {

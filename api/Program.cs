@@ -119,6 +119,7 @@ app.UseAuthorization();
 app.MapAuthEndpoints();
 app.MapMemberEndpoints();
 app.MapSessionEndpoints();
+app.MapAuditEndpoints();
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 
 app.Run();

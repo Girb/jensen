@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS player (
 );
 
 CREATE TABLE IF NOT EXISTS session (
-    id          INTEGER PRIMARY KEY,
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,   -- never reused: the audit log refers to deleted sessions too
     date        TEXT    NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
     status      TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'final')),
     summary     TEXT,   -- short HTML write-up shown on the front page
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS session (
 CREATE INDEX IF NOT EXISTS session_date ON session (date);
 
 CREATE TABLE IF NOT EXISTS series (
-    id          INTEGER PRIMARY KEY,
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id  INTEGER NOT NULL REFERENCES session (id) ON DELETE CASCADE,
     player_id   INTEGER NOT NULL REFERENCES player (id),
     score       INTEGER NOT NULL CHECK (score BETWEEN 0 AND 90),
@@ -91,3 +91,21 @@ CREATE TABLE IF NOT EXISTS invite (
     expires_at  TEXT    NOT NULL,
     used_at     TEXT
 );
+
+-- Who did what, and when: every change made through the API (score entry, sign-in, member admin).
+-- Append-only: the triggers below refuse updates and deletes. There is no foreign key on session_id,
+-- so the history of a deleted session stays (its delete entry holds a copy of what was deleted).
+CREATE TABLE IF NOT EXISTS audit_log (
+    id          INTEGER PRIMARY KEY,
+    at          TEXT    NOT NULL,      -- UTC, yyyy-MM-ddTHH:mm:ssZ
+    actor_id    INTEGER,               -- the signed-in player; null for the command line
+    action      TEXT    NOT NULL,      -- e.g. series.add, series.update, session.finalize, signin
+    session_id  INTEGER,
+    player_id   INTEGER,               -- the slager or member the action was about
+    detail      TEXT                   -- JSON, e.g. {"seriesId":12,"from":50,"to":57}
+);
+CREATE INDEX IF NOT EXISTS audit_log_session ON audit_log (session_id, id);
+CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
