@@ -66,6 +66,44 @@ for (const s of singles) {
     stats.zeroSeriesAdded = (stats.zeroSeriesAdded ?? 0) + 1;
     console.log(`  added a 0-series for player ${s.player_id} in session ${s.session_id} (${s.date}), who played only one series`);
 }
+
+// Sessions recorded in db/added-sessions.json instead of the old site (see the notes in that file).
+const added = JSON.parse(readFileSync(new URL('../db/added-sessions.json', import.meta.url), 'utf8'));
+const playerByLastName = new Map();
+for (const p of db.prepare('SELECT id, last_name FROM player').all()) {
+    const key = p.last_name.toLowerCase();
+    playerByLastName.set(key, playerByLastName.has(key) ? null : p.id);   // null: ambiguous
+}
+const escapeHtml = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const textToHtml = text => text?.trim()
+    ? text.trim().split(/\n\s*\n/).map(p => `<p>${escapeHtml(p.trim()).replaceAll('\n', '<br>')}</p>`).join('\n')
+    : null;
+const insAddedSeries = db.prepare('INSERT INTO series (session_id, player_id, score, counted) VALUES (?, ?, ?, ?)');
+for (const a of added.sessions) {
+    const sameDay = db.prepare('SELECT id, status FROM session WHERE date = ?').all(a.date);
+    if (sameDay.some(s => s.status === 'final')) {
+        console.warn(`  skipped added session ${a.date}: the old site already has a final session that day`);
+        continue;
+    }
+    const draft = sameDay.find(s => s.status === 'draft');
+    let id;
+    if (draft) {
+        id = draft.id;
+        db.prepare('DELETE FROM series WHERE session_id = ?').run(id);
+        db.prepare(`UPDATE session SET status = 'final', summary = ? WHERE id = ?`).run(textToHtml(a.summary), id);
+    } else {
+        id = Number(db.prepare(`INSERT INTO session (date, status, summary) VALUES (?, 'final', ?)`).run(a.date, textToHtml(a.summary)).lastInsertRowid);
+    }
+    for (const [name, thrown] of Object.entries(a.results)) {
+        const playerId = playerByLastName.get(name.toLowerCase());
+        if (!playerId) throw new Error(`added session ${a.date}: ${playerId === null ? 'ambiguous' : 'unknown'} player "${name}"`);
+        const scores = thrown.length === 1 ? [...thrown, 0] : thrown;
+        const counted = new Set(scores.map((score, i) => ({ score, i })).sort((x, y) => y.score - x.score || x.i - y.i).slice(0, 2).map(x => x.i));
+        scores.forEach((score, i) => insAddedSeries.run(id, playerId, score, counted.has(i) ? 1 : 0));
+    }
+    stats.addedSessions = (stats.addedSessions ?? 0) + 1;
+    console.log(`  ${draft ? 'completed draft' : 'added'} session ${id} (${a.date}) from db/added-sessions.json`);
+}
 db.exec('COMMIT');
 
 // Sign-in data (accounts, passkeys, invites) and the audit log live only in the SQLite database,

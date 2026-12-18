@@ -1,0 +1,42 @@
+{
+    "about": [
+        "Sessions recorded here instead of in the old site: played after its last export, or drafts it never finished.",
+        "tools/migrate.mjs applies them after importing the legacy data. A draft from the old site on the same date is",
+        "completed (keeping its id); if the old site has a final session that day, the entry is skipped with a warning.",
+        "Results: last name -> series in the order thrown. The two best count; a single series gets a 0 for the second.",
+        "Summary: plain text, a blank line starts a new paragraph.",
+        "No session on 2026-12-06."
+    ],
+    "sessions": [
+        {
+            "date": "2026-10-25",
+            "results": {
+                "Loy": [70, 72],
+                "Lilletvedt": [50, 53],
+                "Sommersten": [63, 69],
+                "Gisholt": [52, 59, 55],
+                "Lien": [63, 68]
+            },
+            "summary": "Én slager mangler: på resultatlappen står 64 og 59 på et navn som ser ut som «Hess». Ingen i klubben heter det, og vi har ikke klart å finne ut hvem det var, så resultatet er ikke tatt med."
+        },
+        {
+            "date": "2026-11-08",
+            "results": {
+                "Lilletvedt": [66, 54],
+                "Kolle d.y": [71, 68],
+                "Loy": [66, 72],
+                "Prestegard": [49, 52]
+            }
+        },
+        {
+            "date": "2026-11-22",
+            "results": {
+                "Sommersten": [71, 68],
+                "Marås": [69, 68],
+                "Nordgreen": [64, 57],
+                "Lilletvedt": [66, 58],
+                "Prestegard": [61, 51]
+            }
+        }
+    ]
+}

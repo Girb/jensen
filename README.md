@@ -95,6 +95,9 @@ and the legacy `kniksen2.mdb` is the source of truth. To refresh after entering 
    ```
 3. Upload `web/data/` to the host.
 
+Sessions that are not in the old site (played after its last export, or drafts it never finished) are recorded in
+[db/added-sessions.json](db/added-sessions.json); the migration applies them after the legacy data, so rebuilding keeps them.
+
 The migration keeps all IDs (players, sessions and series), so old links such as `Slager.aspx?id=11` can be redirected.
 It drops sessions and series that were soft-deleted, marks series beyond each player's two best as `counted = 0`,
 and adds a 0-series where a player played only one series.
