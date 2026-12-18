@@ -174,15 +174,50 @@ The entry test creates, finishes and deletes a session on 2026-12-16 (pass anoth
 which republishes `web/data`; afterwards only the timestamp in `web/data/index.json` differs (`git checkout web/data`).
 Both tests revoke the test member's passkeys when done.
 
-## Deployment (planned)
+## Deployment
 
-Simply.com runs modern .NET only as a self-contained 32-bit build (`win-x86`, set for Release in the project).
-Nothing says an ASP.NET Core app can share a site with the old ASP.NET 4 app, so the plan is a single
-switch-over once score entry (step 4) is ready. The new app then replaces the old one; it serves `web/` from
-`wwwroot` and the API. In production, set:
+The site runs on simply.com (IIS, "Pro suite" plan) as a self-contained 32-bit .NET app (`win-x86`), in-process
+with the ASP.NET Core Module. FTP (`ftp.simply.com`, TLS) has two sites:
 
-- `Kniksen:DataDirectory`: a folder **outside** `public_html`, for `kniksen.sqlite` and the cookie keys.
-- `Kniksen:PublicUrl`: `https://kniksen.no`.
+| Site | FTP folder | Environment | Settings |
+|---|---|---|---|
+| https://kniksen.no | `public_html` | Production | [appsettings.Production.json](api/appsettings.Production.json) |
+| https://new.kniksen.no (test) | `new` | Staging | [appsettings.Staging.json](api/appsettings.Staging.json) |
+
+On the server:
+
+- `wwwroot/` is the website (`web/`). The app serves nothing outside it.
+- `App_Data/` holds `kniksen.sqlite`, the cookie keys (`keys/`) and startup error logs (`logs/`). IIS never serves App_Data.
+- At every start the app rewrites `wwwroot/data/*.json` from its database, so a deploy never uploads `web/data`.
+- HTTP redirects to HTTPS (with HSTS). The old addresses redirect permanently: `Default.aspx?y=` → `/?y=`,
+  `Slager.aspx?id=` → `slager.html?id=`, `Slagning.aspx?id=` → `slagning.html?id=`, `Slagninger.aspx` → `registrer.html`,
+  `Login.aspx` → `logg-inn.html`.
+- Passkeys use the domain `kniksen.no` on both sites, so a passkey made on new.kniksen.no also works on kniksen.no.
+  (Ones made on `localhost` don't.)
+
+### Deploying
+
+[tools/deploy.ps1](tools/deploy.ps1) builds, puts up a "back soon" page (`app_offline.htm`), uploads the files that
+changed since the last deploy, takes the page down again and checks the site:
+
+```powershell
+pwsh tools/deploy.ps1 -Target new -DryRun                         # build and show what would be uploaded
+pwsh tools/deploy.ps1 -Target new -Database data/kniksen.sqlite   # first deploy: also upload the database
+pwsh tools/deploy.ps1 -Target new                                 # later: just the app
+```
+
+`-Database` refuses to replace a database already on the server unless `-ReplaceDatabase` is given: after go-live the
+server's database is the only one with the latest results. To back it up, download `App_Data/kniksen.sqlite`.
+
+The FTP password is read from the environment variable `KNIKSEN_FTP_PASSWORD` (user `kniksen.no`). To set it for
+your Windows user, run this once in PowerShell, then restart VS Code (and any terminal) so it is picked up:
+
+```powershell
+[Environment]::SetEnvironmentVariable('KNIKSEN_FTP_PASSWORD', 'the password', 'User')
+```
+
+It is stored in your Windows user profile, not in the repository. Run the same command again after changing the
+password at simply.com.
 
 ## Roadmap
 

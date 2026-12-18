@@ -17,3 +17,4 @@ Thumbs.db
 api/bin/
 api/obj/
 *.user
+/artifacts/

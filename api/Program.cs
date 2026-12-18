@@ -6,6 +6,7 @@
 //   dotnet run -- publish                          -> rewrites the public JSON in web/data from the database
 
 using System.Threading.RateLimiting;
+using Kniksen.Api;
 using Kniksen.Api.Auth;
 using Kniksen.Api.Data;
 using Kniksen.Api.Sessions;
@@ -36,6 +37,7 @@ builder.Services.AddIdentityCore<Member>().AddUserStore<MemberStore>();
 builder.Services.AddScoped<IPasskeyHandler<Member>, PasskeyHandler<Member>>();
 builder.Services.Configure<IdentityPasskeyOptions>(o =>
 {
+    o.ServerDomain = builder.Configuration["Kniksen:PasskeyDomain"];   // null: the request's host
     o.ResidentKeyRequirement = "required";        // discoverable: sign in without typing a name
     o.UserVerificationRequirement = "required";   // Face ID / fingerprint / PIN on every sign-in
 });
@@ -72,6 +74,11 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
 });
 builder.Services.AddProblemDetails();
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Services.AddHsts(o => o.MaxAge = TimeSpan.FromDays(365));
+    builder.Services.AddHttpsRedirection(o => { o.HttpsPort = 443; o.RedirectStatusCode = StatusCodes.Status301MovedPermanently; });
+}
 
 var app = builder.Build();
 app.Services.GetRequiredService<Db>().EnsureSchema();
@@ -87,8 +94,26 @@ if (args is ["publish", ..])
     return 0;
 }
 
+// On the server, rewrite the public JSON from the database at every start, so it always matches
+// (deploying never has to upload web/data, and can't overwrite newer results with older ones).
+// An empty database means a missing or misplaced database file: then keep the files as they are.
+if (!app.Environment.IsDevelopment())
+{
+    using var c = app.Services.GetRequiredService<Db>().Open();
+    if (c.QuerySingle("SELECT COUNT(*) FROM session", r => r.GetInt64(0)) > 0)
+        app.Services.GetRequiredService<Publisher>().Publish();
+    else
+        app.Logger.LogWarning("The database at {Path} has no sessions; the public data was not rewritten.", app.Services.GetRequiredService<Db>().FilePath);
+}
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+app.UseLegacyRedirects();
 
 // Cross-site request protection: besides the SameSite=Strict cookie, refuse state-changing API
 // calls whose Origin header names another site.

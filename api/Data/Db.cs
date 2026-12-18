@@ -14,6 +14,12 @@ public sealed class KniksenOptions
 
     /// <summary>Where the public JSON (index.json, players.json, seasons/) is written. Default: &lt;web root&gt;/data.</summary>
     public string? PublishDirectory { get; set; }
+
+    /// <summary>
+    /// The passkey "relying party" domain. Null: the request's host. Set to kniksen.no in production so that
+    /// passkeys created on new.kniksen.no (the test site) also work on kniksen.no.
+    /// </summary>
+    public string? PasskeyDomain { get; set; }
 }
 
 /// <summary>Opens connections to the SQLite database. Plain SQL, no ORM.</summary>
