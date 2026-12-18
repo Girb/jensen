@@ -22,9 +22,9 @@ export default class StandingsTable extends View {
         this.empty();
         this.el.appendChild(tr([th('Navn'), th('Mø', { className: 'n' }), th('P', { className: 'n' }), th('Snitt', { className: 'n' }), th('P'), th('Tot', { className: 'n' })]));
         const y = new Date().getFullYear();
-        fetch(`/standings/${y}`)
+        fetch(`http://localhost:3000/standings/${y}`)
         .then(response => {
-            return response.json();
+            return response.clone().json();
         })
         .then(data => {
             data.forEach(row => {

@@ -49,7 +49,7 @@ const standings = {
         const year = req.params.year;
         db.any(tablesql, year)
         .then(data => {
-            res.json(setTotals(data));
+            return res.json(setTotals(data));
         })
         .catch(err => {
             console.log(err);
