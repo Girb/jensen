@@ -17,7 +17,7 @@ public sealed class KniksenOptions
 
     /// <summary>
     /// The passkey "relying party" domain. Null: the request's host. Set to kniksen.no in production so that
-    /// passkeys created on new.kniksen.no (the test site) also work on kniksen.no.
+    /// passkeys work on both kniksen.no and www.kniksen.no (and moved with the account from the old test site).
     /// </summary>
     public string? PasskeyDomain { get; set; }
 }

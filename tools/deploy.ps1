@@ -3,8 +3,9 @@
     Builds the site and uploads it to simply.com over FTPS.
 
 .DESCRIPTION
-    -Target new   -> the test site https://new.kniksen.no   (FTP folder "new",         environment Staging)
     -Target live  -> https://kniksen.no                      (FTP folder "public_html", environment Production)
+    -Target new   -> the retired test site https://new.kniksen.no: refused. It shares kniksen.no's IIS worker
+                     process, which can run only one in-process .NET app, so starting it there takes kniksen.no down.
 
     1. dotnet publish (self-contained win-x86) into artifacts\publish-<target>.
     2. Puts app_offline.htm on the server: IIS stops the app and shows a "back soon" page.
@@ -19,8 +20,8 @@
     FTP password: from the environment variable KNIKSEN_FTP_PASSWORD (user: KNIKSEN_FTP_USER, default kniksen.no).
 
 .EXAMPLE
-    pwsh tools/deploy.ps1 -Target new -Database data/kniksen.sqlite
-    pwsh tools/deploy.ps1 -Target new
+    pwsh tools/deploy.ps1 -Target live -DryRun
+    pwsh tools/deploy.ps1 -Target live
 #>
 param(
     [Parameter(Mandatory)][ValidateSet('new', 'live')][string]$Target,
@@ -30,6 +31,9 @@ param(
     [switch]$DryRun     # build and show what would be uploaded, without connecting to the server
 )
 $ErrorActionPreference = 'Stop'
+if ($Target -eq 'new' -and -not $DryRun) {
+    throw 'new.kniksen.no shares the IIS worker process with kniksen.no, and only one in-process .NET app can run in it: deploying there takes kniksen.no down (503). Test locally instead (README, Development).'
+}
 $root = Split-Path $PSScriptRoot -Parent
 $site = @{
     new  = @{ Folder = 'new';         Environment = 'Staging';    Url = 'https://new.kniksen.no' }

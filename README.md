@@ -177,23 +177,31 @@ Both tests revoke the test member's passkeys when done.
 ## Deployment
 
 The site runs on simply.com (IIS, "Pro suite" plan) as a self-contained 32-bit .NET app (`win-x86`), in-process
-with the ASP.NET Core Module. FTP (`ftp.simply.com`, TLS) has two sites:
+with the ASP.NET Core Module. It went live on 2026-12-18. FTP (`ftp.simply.com`, TLS) has two folders:
 
 | Site | FTP folder | Environment | Settings |
 |---|---|---|---|
 | https://kniksen.no | `public_html` | Production | [appsettings.Production.json](api/appsettings.Production.json) |
-| https://new.kniksen.no (test) | `new` | Staging | [appsettings.Staging.json](api/appsettings.Staging.json) |
+| https://new.kniksen.no (test, retired) | `new` | Staging | [appsettings.Staging.json](api/appsettings.Staging.json) |
+
+**The two sites share one IIS worker process, and that process can run only one in-process .NET app.** While the
+test site's app ran, kniksen.no answered "503 Application Shutting Down" until the test site was taken offline. So
+new.kniksen.no now only holds a page that sends visitors to kniksen.no, and `deploy.ps1` refuses `-Target new`.
+Test locally instead (see Development).
 
 On the server:
 
 - `wwwroot/` is the website (`web/`). The app serves nothing outside it.
 - `App_Data/` holds `kniksen.sqlite`, the cookie keys (`keys/`) and startup error logs (`logs/`). IIS never serves App_Data.
 - At every start the app rewrites `wwwroot/data/*.json` from its database, so a deploy never uploads `web/data`.
+- simply.com renews the Let's Encrypt certificate by putting `<token>.txt` in `.well-known/acme-challenge/` in the
+  site folder; the app serves those files (see Program.cs), so don't remove that folder or that code.
+- `Kiegle6307.zip` (the club archive) lives in `wwwroot/` on the server only, so its old address still works.
+  It is not in the repository; deploys leave it alone.
 - HTTP redirects to HTTPS (with HSTS). The old addresses redirect permanently: `Default.aspx?y=` → `/?y=`,
   `Slager.aspx?id=` → `slager.html?id=`, `Slagning.aspx?id=` → `slagning.html?id=`, `Slagninger.aspx` → `registrer.html`,
   `Login.aspx` → `logg-inn.html`.
-- Passkeys use the domain `kniksen.no` on both sites, so a passkey made on new.kniksen.no also works on kniksen.no.
-  (Ones made on `localhost` don't.)
+- Passkeys use the domain `kniksen.no` (also on www.kniksen.no). Ones made on `localhost` don't work there.
 
 ### Deploying
 
@@ -201,13 +209,14 @@ On the server:
 changed since the last deploy, takes the page down again and checks the site:
 
 ```powershell
-pwsh tools/deploy.ps1 -Target new -DryRun                         # build and show what would be uploaded
-pwsh tools/deploy.ps1 -Target new -Database data/kniksen.sqlite   # first deploy: also upload the database
-pwsh tools/deploy.ps1 -Target new                                 # later: just the app
+pwsh tools/deploy.ps1 -Target live -DryRun   # build and show what would be uploaded
+pwsh tools/deploy.ps1 -Target live           # deploy the app (the server keeps its own database)
 ```
 
-`-Database` refuses to replace a database already on the server unless `-ReplaceDatabase` is given: after go-live the
-server's database is the only one with the latest results. To back it up, download `App_Data/kniksen.sqlite`.
+The server's database is the only one with the latest results: never deploy with `-Database` again (it refuses to
+replace the database on the server unless `-ReplaceDatabase` is also given). To back it up, download
+`App_Data/kniksen.sqlite` over FTP. A full backup of the old site (ASP.NET 4 and `kniksen2.mdb`), taken before the
+switch, is in `artifacts/backup-2026-12-18/` on the machine that deployed it (not in the repository).
 
 The FTP password is read from the environment variable `KNIKSEN_FTP_PASSWORD` (user `kniksen.no`). To set it for
 your Windows user, run this once in PowerShell, then restart VS Code (and any terminal) so it is picked up:
@@ -225,4 +234,4 @@ password at simply.com.
 2. ✅ Player page (`slager.html?id=N`, replaces `Slager.aspx?id=N`) with statistics
 3. ✅ Login with passkeys (`api/`)
 4. ✅ Entering scores: live from several phones, or afterwards
-5. Go live: deploy to Simply.com, redirect the old URLs (`Default.aspx`, `Slager.aspx?id=N`)
+5. ✅ Go live on simply.com (2026-12-18), with the old URLs (`Default.aspx`, `Slager.aspx?id=N`) redirected
