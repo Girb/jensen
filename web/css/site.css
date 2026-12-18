@@ -1,0 +1,157 @@
+:root {
+    --bg: #000;
+    --fg: #ccc;
+    --fg-strong: #eee;
+    --muted: #777;
+    --line: #222;
+    --accent: #e8c26a;
+    --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+    margin: 0;
+    padding: 24px 12px 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.4 var(--font);
+    text-align: center;
+}
+
+a { color: var(--fg-strong); }
+
+.visually-hidden {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+}
+
+/* Header */
+header h1 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: normal;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+#season {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 20px;
+}
+#season .step {
+    display: inline-grid; place-items: center;
+    width: 40px; height: 40px;
+    font-size: 26px;
+    color: var(--muted);
+    text-decoration: none;
+    border-radius: 50%;
+}
+#season a.step:hover, #season a.step:focus-visible { color: var(--fg-strong); background: #111; }
+#season span.step { visibility: hidden; }
+#year {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--fg-strong);
+    font: bold 28px var(--font);
+    font-variant-numeric: tabular-nums;
+    padding: 2px 6px;
+    cursor: pointer;
+    border-radius: 6px;
+}
+#year:hover, #year:focus-visible { background: #111; }
+#year option { font-size: 16px; background: #111; }
+
+/* Tables */
+table {
+    border-collapse: collapse;
+    margin: 0 auto;
+    font-variant-numeric: tabular-nums;
+}
+th, td { padding: 6px 8px; }
+th { font-weight: normal; }
+.n { text-align: right; }
+.name { text-align: left; color: var(--fg-strong); white-space: nowrap; }
+thead th {
+    color: #999;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    vertical-align: bottom;
+}
+
+.standings {
+    width: 100%;
+    max-width: 620px;
+    /* The club's moustache, dimmed so it stays behind the numbers. */
+    background:
+        linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)),
+        url("../img/u3_2.png") no-repeat center top / 100% auto;
+}
+.table-wrap { overflow-x: auto; }
+abbr { text-decoration: none; }
+.short { display: none; }
+.standings .group th { padding-bottom: 0; color: var(--muted); text-align: center; }
+.standings .rank { color: var(--muted); text-align: right; width: 2.2em; padding-right: 2px; }
+.standings .pts { color: #999; }
+.standings .total { color: var(--fg-strong); font-weight: bold; }
+.standings .leader .total { color: var(--accent); }
+.standings tbody tr:not(.divider):hover { background: rgba(255, 255, 255, 0.04); }
+.standings .divider td {
+    padding-top: 18px;
+    text-align: left;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--line);
+}
+.standings .unqualified, .standings .unqualified .name { color: var(--muted); }
+.loading, .error { color: var(--muted); padding: 24px; text-align: center; }
+.error { color: #ff7676; }
+
+.notes { margin: 14px auto 0; max-width: 620px; font-size: 13px; color: var(--muted); }
+.notes p { margin: 4px 0; }
+
+/* Latest session */
+.latest {
+    max-width: 620px;
+    margin: 40px auto 0;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+}
+.latest h2 { margin: 0 0 12px; font-size: 18px; font-weight: bold; color: var(--fg-strong); }
+.latest .summary { text-align: left; margin-bottom: 16px; }
+.latest .summary p { margin: 0 0 8px; }
+.latest .summary table { margin: 8px 0; }
+.latest .summary td { padding: 2px 12px 2px 0; }
+.latest .results td, .latest .results th { padding: 3px 10px; }
+.latest .results .total { color: var(--fg-strong); font-weight: bold; }
+
+footer { margin-top: 48px; }
+footer img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+
+@media (min-width: 700px) {
+    body { padding-top: 40px; }
+    header h1 { font-size: 14px; }
+    .standings { font-size: 17px; }
+    th, td { padding: 6px 12px; }
+}
+
+@media (max-width: 480px) {
+    body { padding-left: 6px; padding-right: 6px; }
+    th, td { padding: 6px 4px; }
+    .standings, .latest .results { font-size: 15px; }
+    .standings .rank { width: 1.6em; }
+    thead th { font-size: 10px; letter-spacing: 0.03em; }
+    .long { display: none; }
+    .short { display: inline; }
+}

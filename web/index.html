@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kiegleklubben Kniksen</title>
+    <meta name="description" content="Tabell og resultater for Kiegleklubben Kniksen">
+    <meta name="color-scheme" content="dark">
+    <link rel="stylesheet" href="css/site.css">
+    <script type="module" src="js/front.js"></script>
+</head>
+<body>
+    <header>
+        <h1>Kiegleklubben Kniksen</h1>
+        <nav id="season" aria-label="Sesong"></nav>
+    </header>
+
+    <main>
+        <div class="table-wrap">
+        <table id="table" class="standings">
+            <caption class="visually-hidden">Sesongtabell</caption>
+            <colgroup><col class="c-rank"><col class="c-name"><col span="5"></colgroup>
+            <thead>
+                <tr class="group">
+                    <td colspan="2"></td>
+                    <th scope="colgroup" colspan="2">Oppmøter</th>
+                    <th scope="colgroup" colspan="2">Snitt</th>
+                    <td></td>
+                </tr>
+                <tr>
+                    <th scope="col" class="rank"><span class="visually-hidden">Plass</span></th>
+                    <th scope="col" class="name">Slager</th>
+                    <th scope="col" class="n"><abbr title="Antall oppmøter">Antall</abbr></th>
+                    <th scope="col" class="n pts"><span class="long">Poeng</span><abbr class="short" title="Poeng">P</abbr></th>
+                    <th scope="col" class="n">Snitt</th>
+                    <th scope="col" class="n pts"><span class="long">Poeng</span><abbr class="short" title="Poeng">P</abbr></th>
+                    <th scope="col" class="n total"><span class="long">Totalt</span><abbr class="short" title="Totalt">Tot</abbr></th>
+                </tr>
+            </thead>
+            <tbody id="standings">
+                <tr><td colspan="7" class="loading">Laster …</td></tr>
+            </tbody>
+        </table>
+        </div>
+        <div id="notes" class="notes"></div>
+
+        <section id="latest" class="latest" hidden></section>
+    </main>
+
+    <footer>
+        <img src="img/ls.jpg" alt="Kiegleklubben Kniksen samlet rundt bordet" width="1024" height="420">
+    </footer>
+</body>
+</html>

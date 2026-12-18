@@ -1,0 +1,20 @@
+{
+  "name": "kniksen",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Kiegleklubben Kniksen: season table and results (kniksen.no)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "data": "node --disable-warning=ExperimentalWarning tools/migrate.mjs data/legacy.json data/kniksen.sqlite && node --disable-warning=ExperimentalWarning tools/publish-data.mjs data/kniksen.sqlite web/data"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Girb/jensen.git"
+  },
+  "license": "ISC"
+}

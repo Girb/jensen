@@ -1,0 +1,14 @@
+# Database files and exports: generated locally, not versioned (for now)
+data/
+web/data/
+*.mdb
+*.accdb
+*.sqlite
+*.sqlite-*
+*.tmp
+
+node_modules/
+.env
+*.log
+.DS_Store
+Thumbs.db
