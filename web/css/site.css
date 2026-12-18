@@ -278,3 +278,67 @@ footer img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .sessions .absent td { color: #5a5a5a; }
 .sessions .absent td:last-child { font-style: italic; }
 .sessions .win { color: var(--accent); }
+
+/* ---------- Sign-in link in page headers ---------- */
+.session-link { text-align: right; font-size: 13px; color: var(--muted); min-height: 1.4em; margin: -14px 0 6px; }
+@media (min-width: 700px) {
+    .session-link { position: absolute; top: 12px; right: 14px; margin: 0; }
+}
+.session-link a { color: #999; text-decoration: none; }
+.session-link a:hover { color: var(--fg-strong); text-decoration: underline; }
+.page-player .session-link { position: static; margin: 0; min-height: 0; }
+
+/* ---------- Buttons ---------- */
+.btn {
+    display: inline-block;
+    padding: 10px 20px;
+    border: 1px solid #333;
+    border-radius: 999px;
+    background: #161616;
+    color: var(--fg-strong);
+    font: inherit;
+    font-size: 15px;
+    text-decoration: none;
+    cursor: pointer;
+}
+.btn:hover { background: #222; }
+.btn:focus-visible { outline: 2px solid #555; outline-offset: 2px; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+.btn.primary:hover { background: #f2d488; }
+.btn.small { padding: 5px 12px; font-size: 13px; }
+.btn.subtle { background: transparent; color: #999; }
+.btn.danger { background: transparent; color: #ff8a8a; border-color: #4a2222; }
+
+/* ---------- Sign-in, invite and member pages ---------- */
+.page-auth header { display: flex; justify-content: space-between; align-items: baseline; max-width: 720px; margin: 0 auto; }
+.page-auth .back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.page-auth .back:hover { color: var(--fg-strong); }
+.page-auth .club { margin: 0; font-size: 12px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--muted); }
+.page-auth .club a { color: #999; text-decoration: none; letter-spacing: normal; text-transform: none; font-size: 13px; }
+.page-auth .club span { letter-spacing: normal; text-transform: none; font-size: 13px; }
+
+.auth-card { max-width: 420px; margin: 56px auto 0; }
+.auth-card h1 { font-size: 28px; color: var(--fg-strong); margin: 0 0 12px; }
+.auth-card p { line-height: 1.5; }
+.auth-card .btn { margin-top: 12px; }
+.message { min-height: 1.5em; color: #ff8a8a; }
+.hint { font-size: 13px; margin-top: 32px; }
+
+.members { max-width: 720px; margin: 24px auto 0; text-align: left; }
+.members h1 { font-size: 28px; color: var(--fg-strong); margin: 0 0 6px; }
+.member-list { list-style: none; padding: 0; margin: 16px 0; }
+.member-list li { padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.member-head { display: flex; align-items: center; gap: 8px; }
+.member-name { color: var(--fg-strong); font-weight: 600; }
+.badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #2a2410; color: var(--accent); }
+.member-status { font-size: 13px; margin: 2px 0 8px; }
+.member-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.invite-out { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.invite-out:empty { display: none; }
+.invite-url {
+    flex: 1 1 260px; min-width: 0;
+    padding: 5px 10px; border: 1px solid #333; border-radius: 6px;
+    background: #0e0e0e; color: var(--fg); font: 13px ui-monospace, Consolas, monospace;
+}
+.former summary { cursor: pointer; color: var(--muted); padding: 8px 4px; }

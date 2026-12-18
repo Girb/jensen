@@ -12,3 +12,8 @@ node_modules/
 *.log
 .DS_Store
 Thumbs.db
+
+# .NET build output
+api/bin/
+api/obj/
+*.user

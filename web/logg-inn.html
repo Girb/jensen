@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Logg inn – Kiegleklubben Kniksen</title>
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body class="page-auth">
+    <header>
+        <a class="back" href="./">‹ Tabellen</a>
+        <p class="club">Kiegleklubben Kniksen</p>
+    </header>
+    <main class="auth-card">
+        <h1>Logg inn</h1>
+        <p class="muted">Bruk passkeyen du har laget for kniksen.no – Face ID, fingeravtrykk eller PIN-koden på telefonen.</p>
+        <button id="signin" class="btn primary" type="button">Logg inn med passkey</button>
+        <p id="message" class="message" role="status"></p>
+        <p class="hint muted">Ingen passkey ennå? Be om en invitasjonslenke.</p>
+    </main>
+    <script type="module">
+        import { signIn, getSession, passkeysSupported, describeError } from './js/auth.js';
+
+        const button = document.getElementById('signin');
+        const message = document.getElementById('message');
+        const next = (() => {
+            const n = new URLSearchParams(location.search).get('neste') ?? './';
+            return n.startsWith('/') && !n.startsWith('//') ? n : './';   // only same-site targets
+        })();
+
+        if (await getSession()) location.replace(next);
+        if (!passkeysSupported()) {
+            button.disabled = true;
+            message.textContent = 'Denne nettleseren støtter ikke passkeys. Prøv en nyere nettleser.';
+        }
+
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            message.textContent = '';
+            try {
+                await signIn();
+                location.replace(next);
+            } catch (err) {
+                message.textContent = describeError(err);
+                button.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

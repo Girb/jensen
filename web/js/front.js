@@ -2,6 +2,7 @@
 import { h, sanitizeHtml } from './dom.js';
 import { getIndex, getPlayers, getSeason } from './data.js';
 import { computeStandings, roundedAverage, MIN_ATTENDANCE } from './standings.js';
+import { renderSessionLink } from './auth.js';
 
 const nb = new Intl.NumberFormat('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const longDate = new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -169,6 +170,7 @@ function renderSession(season, sessionId, players) {
     ].filter(Boolean));
 }
 
+renderSessionLink(document.getElementById('session'));
 main().catch(err => {
     console.error(err);
     document.getElementById('standings').replaceChildren(

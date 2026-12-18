@@ -4,6 +4,7 @@ import { getPlayers, getAllSeasons } from './data.js';
 import { playerStats } from './playerstats.js';
 import { roundedAverage } from './standings.js';
 import { lineChart } from './chart.js';
+import { renderSessionLink } from './auth.js';
 
 const nb2 = new Intl.NumberFormat('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = new Intl.NumberFormat('nb-NO', { style: 'percent', maximumFractionDigits: 1 });
@@ -116,6 +117,7 @@ function renderLog(log) {
     }));
 }
 
+renderSessionLink(document.getElementById('session'));
 main().catch(err => {
     console.error(err);
     document.getElementById('player').replaceChildren(h('p', { className: 'error' }, 'Klarte ikke å laste data.'));

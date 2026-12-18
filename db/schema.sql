@@ -45,3 +45,44 @@ SELECT s.id, s.session_id, s.player_id, s.score, ss.date
 FROM series s
 JOIN session ss ON ss.id = s.session_id
 WHERE ss.status = 'final' AND s.counted = 1;
+
+-- ---------------------------------------------------------------------------
+-- Sign-in. Members sign in with passkeys (WebAuthn); there are no passwords.
+-- These tables are only ever written by the API (api/), never by the migration.
+
+-- A player who can sign in.
+CREATE TABLE IF NOT EXISTS account (
+    player_id       INTEGER PRIMARY KEY REFERENCES player (id),
+    role            TEXT    NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'admin')),
+    session_version INTEGER NOT NULL DEFAULT 1,   -- bump to sign the member out everywhere
+    created_at      TEXT    NOT NULL
+);
+
+-- Passkeys (one per device or password manager). Fields mirror ASP.NET Core's UserPasskeyInfo.
+CREATE TABLE IF NOT EXISTS passkey (
+    credential_id      BLOB    PRIMARY KEY,
+    player_id          INTEGER NOT NULL REFERENCES account (player_id) ON DELETE CASCADE,
+    public_key         BLOB    NOT NULL,
+    sign_count         INTEGER NOT NULL,
+    transports         TEXT,               -- JSON array, e.g. ["internal","hybrid"]
+    is_user_verified   INTEGER NOT NULL,
+    is_backup_eligible INTEGER NOT NULL,
+    is_backed_up       INTEGER NOT NULL,
+    attestation_object BLOB    NOT NULL,
+    client_data_json   BLOB    NOT NULL,
+    name               TEXT,
+    created_at         TEXT    NOT NULL,
+    last_used_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS passkey_player ON passkey (player_id);
+
+-- One-time invite links for creating a passkey. Only a SHA-256 hash of the token is stored.
+CREATE TABLE IF NOT EXISTS invite (
+    token_hash  BLOB    PRIMARY KEY,
+    player_id   INTEGER NOT NULL REFERENCES player (id),
+    role        TEXT    NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'admin')),
+    created_by  INTEGER REFERENCES player (id),
+    created_at  TEXT    NOT NULL,
+    expires_at  TEXT    NOT NULL,
+    used_at     TEXT
+);

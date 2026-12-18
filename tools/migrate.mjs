@@ -68,6 +68,23 @@ for (const s of singles) {
 }
 db.exec('COMMIT');
 
+// Sign-in data (accounts, passkeys, invites) lives only in the SQLite database, so carry it
+// over from the previous file when re-migrating from the legacy .mdb.
+if (existsSync(dest)) {
+    db.exec(`ATTACH DATABASE '${dest.replaceAll("'", "''")}' AS old`);
+    db.exec('BEGIN');
+    for (const table of ['account', 'invite', 'passkey']) {
+        if (!db.prepare(`SELECT 1 FROM old.sqlite_master WHERE type = 'table' AND name = ?`).get(table)) continue;
+        const oldCols = new Set(db.prepare(`SELECT name FROM pragma_table_info(?, 'old')`).all(table).map(c => c.name));
+        const cols = db.prepare(`SELECT name FROM pragma_table_info(?, 'main')`).all(table)
+            .map(c => c.name).filter(c => oldCols.has(c)).join(', ');
+        const { changes } = db.prepare(`INSERT INTO main.${table} (${cols}) SELECT ${cols} FROM old.${table}`).run();
+        stats[`kept_${table}`] = changes;
+    }
+    db.exec('COMMIT');
+    db.exec('DETACH DATABASE old');
+}
+
 // Sanity checks: in final sessions each player should have at most two counted
 // series, and they should be that player's two best.
 const problems = db.prepare(`

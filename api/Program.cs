@@ -1,0 +1,131 @@
+// Kiegleklubben Kniksen: the server. It serves the static site (web/) and a small JSON API under /api.
+//
+//   dotnet run                                     -> http://localhost:5080
+//   dotnet run -- invite <player id> [--admin]     -> prints a one-time invite link (bootstrap the first admin)
+
+using System.Threading.RateLimiting;
+using Kniksen.Api.Auth;
+using Kniksen.Api.Data;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// In development the site is served straight from ../web; a published build has it in wwwroot.
+var devWebRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "web"));
+if (!Directory.Exists(Path.Combine(builder.Environment.ContentRootPath, "wwwroot")) && Directory.Exists(devWebRoot))
+{
+    builder.Environment.WebRootPath = devWebRoot;
+    builder.Environment.WebRootFileProvider = new PhysicalFileProvider(devWebRoot);
+}
+
+builder.Services.Configure<KniksenOptions>(builder.Configuration.GetSection("Kniksen"));
+builder.Services.AddSingleton<Db>();
+builder.Services.AddScoped<MemberStore>();
+builder.Services.AddScoped<Invites>();
+
+// Passkeys: ASP.NET Core Identity's built-in WebAuthn implementation over our own member store.
+builder.Services.AddIdentityCore<Member>().AddUserStore<MemberStore>();
+builder.Services.AddScoped<IPasskeyHandler<Member>, PasskeyHandler<Member>>();
+builder.Services.Configure<IdentityPasskeyOptions>(o =>
+{
+    o.ResidentKeyRequirement = "required";        // discoverable: sign in without typing a name
+    o.UserVerificationRequirement = "required";   // Face ID / fingerprint / PIN on every sign-in
+});
+
+// Cookie-encryption keys must survive restarts and app-pool recycles, or everyone is signed out.
+var dataDirectory = Path.GetFullPath(builder.Configuration["Kniksen:DataDirectory"] ?? "../data", builder.Environment.ContentRootPath);
+builder.Services.AddDataProtection()
+    .SetApplicationName("kniksen")
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDirectory, "keys")));
+
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o =>
+    {
+        o.Cookie.Name = "kniksen";
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SameSite = SameSiteMode.Strict;
+        o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+        o.ExpireTimeSpan = TimeSpan.FromDays(180);
+        o.SlidingExpiration = true;
+        o.Events.OnValidatePrincipal = AuthEndpoints.ValidateSession;
+        // An API: answer 401/403 instead of redirecting to a login page.
+        o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
+        o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
+    });
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("admin", p => p.RequireRole("admin"));
+
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+});
+builder.Services.AddProblemDetails();
+
+var app = builder.Build();
+app.Services.GetRequiredService<Db>().EnsureSchema();
+
+if (args is ["invite", var who, ..])
+{
+    return CreateInviteFromCommandLine(app, who, args.Contains("--admin"));
+}
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+// Cross-site request protection: besides the SameSite=Strict cookie, refuse state-changing API
+// calls whose Origin header names another site.
+app.Use(async (http, next) =>
+{
+    if (http.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method)
+        && http.Request.Headers.Origin is [var origin] && origin != $"{http.Request.Scheme}://{http.Request.Host}")
+    {
+        http.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+    await next();
+});
+
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // index.json changes whenever results are published: always revalidate it.
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.File.Name == "index.json") ctx.Context.Response.Headers.CacheControl = "no-cache";
+    },
+});
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapAuthEndpoints();
+app.MapMemberEndpoints();
+app.MapFallback("/api/{**path}", () => Results.NotFound());
+
+app.Run();
+return 0;
+
+static int CreateInviteFromCommandLine(WebApplication app, string who, bool admin)
+{
+    using var scope = app.Services.CreateScope();
+    var members = scope.ServiceProvider.GetRequiredService<MemberStore>();
+    if (!int.TryParse(who, out var playerId) || members.Find(playerId) is not { } member)
+    {
+        Console.Error.WriteLine($"No player with id '{who}'.");
+        return 1;
+    }
+    var (token, expires) = scope.ServiceProvider.GetRequiredService<Invites>().Create(playerId, admin ? "admin" : "member", null);
+    var options = scope.ServiceProvider.GetRequiredService<IOptions<KniksenOptions>>().Value;
+    Console.WriteLine($"Invite for {member.FullName} ({(admin ? "admin" : "member")}), valid until {expires:yyyy-MM-dd HH:mm} UTC:");
+    Console.WriteLine(MemberEndpoints.InviteUrl(options, token));
+    return 0;
+}
+
+public partial class Program;
