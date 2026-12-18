@@ -84,13 +84,13 @@ export function lineChart(container, spec) {
             const p = points[i];
             cross.setAttribute('x1', x(p.x)); cross.setAttribute('x2', x(p.x));
             cross.setAttribute('visibility', 'visible');
-            tip.replaceChildren(
+            tip.replaceChildren(...[
                 h('div', { className: 'tip-head' }, String(p.x)),
                 ...series.map((s, si) => h('div', { className: 'tip-row' },
                     h('i', { className: `key ${s.className}` }),
                     h('b', {}, p.values[si] == null ? '–' : format(p.values[si])), ' ', s.name)),
                 p.detail ? h('div', { className: 'tip-detail' }, p.detail) : null,
-            );
+            ].filter(Boolean));
             tip.hidden = false;
             // Beside the crosshair (not over the data it describes), on the side with room.
             const cx = x(p.x), tw = tip.offsetWidth;

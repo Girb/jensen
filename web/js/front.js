@@ -1,4 +1,4 @@
-// Front page: the season table and the latest session.
+// Front page: the season table, and the season's sessions in a second tab.
 import { h, sanitizeHtml } from './dom.js';
 import { getIndex, getPlayers, getSeason } from './data.js';
 import { computeStandings, roundedAverage, MIN_ATTENDANCE } from './standings.js';
@@ -24,6 +24,15 @@ function listNames(ids, players) {
     return names.length > 1 ? `${names.slice(0, -1).join(', ')} og ${names.at(-1)}` : names[0];
 }
 
+// The page has two tabs, kept in the URL hash so links and the back button work:
+//   (none)          the season table
+//   #slagning       the season's latest session
+//   #slagning-<id>  a specific session
+function parseHash() {
+    const m = /^#slagning(?:-(\d+))?$/.exec(location.hash);
+    return m ? { tab: 'session', sessionId: m[1] ? Number(m[1]) : null } : { tab: 'table' };
+}
+
 async function main() {
     const index = await getIndex();
     const requested = Number(new URLSearchParams(location.search).get('y'));
@@ -33,21 +42,54 @@ async function main() {
     const standings = computeStandings(season.sessions);
 
     document.title = `Kiegleklubben Kniksen – ${year}`;
-    renderYearNav(index.years, year);
     renderTable(standings, players, season);
-    renderLatest(season.sessions.at(-1), players);
+    setupTabKeys();
+
+    const route = () => {
+        const state = parseHash();
+        renderYearNav(index.years, year, state.tab === 'session' ? '#slagning' : '');
+        showTab(state.tab);
+        if (state.tab === 'session') renderSession(season, state.sessionId, players);
+    };
+    window.addEventListener('hashchange', route);
+    route();
 }
 
-function renderYearNav(years, year) {
+function showTab(tab) {
+    for (const [name, tabId, panelId] of [['table', 'tab-table', 'panel-table'], ['session', 'tab-session', 'panel-session']]) {
+        const selected = name === tab;
+        const el = document.getElementById(tabId);
+        el.setAttribute('aria-selected', String(selected));
+        el.tabIndex = selected ? 0 : -1;
+        document.getElementById(panelId).hidden = !selected;
+    }
+}
+
+// Arrow keys move between the tabs (WAI-ARIA tabs pattern).
+function setupTabKeys() {
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    for (const [i, tab] of tabs.entries()) {
+        tab.addEventListener('keydown', e => {
+            const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            if (!d) return;
+            e.preventDefault();
+            const next = tabs[(i + d + tabs.length) % tabs.length];
+            next.focus();
+            next.click();
+        });
+    }
+}
+
+function renderYearNav(years, year, hash) {
     const i = years.indexOf(year);
     const newer = years[i - 1], older = years[i + 1];
     const link = (y, label, rel) =>
-        y ? h('a', { href: `?y=${y}`, className: 'step', rel, attrs: { 'aria-label': `Sesong ${y}` } }, label)
+        y ? h('a', { href: `?y=${y}${hash}`, className: 'step', rel, attrs: { 'aria-label': `Sesong ${y}` } }, label)
           : h('span', { className: 'step', attrs: { 'aria-hidden': 'true' } }, label);
     const select = h('select', {
         id: 'year',
         attrs: { 'aria-label': 'Velg sesong' },
-        onchange: e => { location.search = `?y=${e.target.value}`; },
+        onchange: e => { location.href = `?y=${e.target.value}${hash}`; },
     }, years.map(y => h('option', { value: y, selected: y === year }, y)));
     document.getElementById('season').replaceChildren(link(older, '‹', 'prev'), select, link(newer, '›', 'next'));
 }
@@ -83,32 +125,48 @@ function renderTable({ rows, qualifiedCount, tieTop, tieBottom }, players, seaso
     document.getElementById('notes').replaceChildren(...notes.map(n => h('p', {}, n)));
 }
 
-function renderLatest(session, players) {
-    const section = document.getElementById('latest');
-    if (!session) { section.hidden = true; return; }
+function renderSession(season, sessionId, players) {
+    const panel = document.getElementById('panel-session');
+    const list = season.sessions;
+    if (!list.length) { panel.replaceChildren(h('p', { className: 'notes' }, 'Ingen slagninger denne sesongen.')); return; }
 
-    const rows = session.results.map(({ playerId, scores }) => {
-        const p = players.get(playerId);
-        return h('tr', {},
-            h('th', { scope: 'row', className: 'name' }, playerCell(p)),
+    let i = list.findIndex(s => s.id === sessionId);
+    if (i < 0) i = list.length - 1;
+    const session = list[i];
+    const step = (j, label, name) => list[j]
+        ? h('a', { href: `#slagning-${list[j].id}`, className: 'step', attrs: { 'aria-label': `${name} slagning` } }, label)
+        : h('span', { className: 'step', attrs: { 'aria-hidden': 'true' } }, label);
+
+    const total = scores => scores.reduce((a, b) => a + b, 0);
+    let rank = 0;
+    const rows = session.results.map(({ playerId, scores }, k, all) => {
+        if (k === 0 || total(all[k - 1].scores) !== total(scores)) rank = k + 1;
+        return h('tr', { className: rank === 1 ? 'leader' : '' },
+            h('td', { className: 'rank' }, rank),
+            h('th', { scope: 'row', className: 'name' }, playerCell(players.get(playerId))),
             h('td', { className: 'n' }, scores[0] ?? ''),
             h('td', { className: 'n' }, scores[1] ?? ''),
-            h('td', { className: 'n total' }, scores.reduce((a, b) => a + b, 0)),
+            h('td', { className: 'n total' }, total(scores)),
         );
     });
 
-    section.replaceChildren(
-        h('h2', {}, 'Slagning ', h('time', { dateTime: session.date }, formatDate(session.date))),
+    panel.replaceChildren(...[
+        h('div', { className: 'session-nav' },
+            step(i - 1, '‹', 'Forrige'),
+            h('div', {},
+                h('h2', {}, h('time', { dateTime: session.date }, formatDate(session.date))),
+                h('p', { className: 'muted' }, `Slagning ${i + 1} av ${list.length} · ${session.results.length} slagere`)),
+            step(i + 1, '›', 'Neste')),
         session.summary ? h('div', { className: 'summary' }, sanitizeHtml(session.summary)) : null,
         h('table', { className: 'results' },
             h('thead', {}, h('tr', {},
+                h('th', { scope: 'col', className: 'rank' }, h('span', { className: 'visually-hidden' }, 'Plass')),
                 h('th', { scope: 'col', className: 'name' }, 'Slager'),
                 h('th', { scope: 'col', className: 'n' }, '1. tier'),
                 h('th', { scope: 'col', className: 'n' }, '2. tier'),
-                h('th', { scope: 'col', className: 'n' }, 'Sum'))),
+                h('th', { scope: 'col', className: 'n total' }, 'Sum'))),
             h('tbody', {}, rows)),
-    );
-    section.hidden = false;
+    ].filter(Boolean));
 }
 
 main().catch(err => {

@@ -16,6 +16,12 @@
     </header>
 
     <main>
+        <div class="tabs" role="tablist" aria-label="Visning">
+            <a role="tab" id="tab-table" href="#" aria-controls="panel-table" aria-selected="true">Tabell</a>
+            <a role="tab" id="tab-session" href="#slagning" aria-controls="panel-session" aria-selected="false" tabindex="-1">Slagninger</a>
+        </div>
+
+        <div id="panel-table" role="tabpanel" aria-labelledby="tab-table">
         <div class="table-wrap">
         <table id="table" class="standings">
             <caption class="visually-hidden">Sesongtabell</caption>
@@ -43,8 +49,9 @@
         </table>
         </div>
         <div id="notes" class="notes"></div>
+        </div>
 
-        <section id="latest" class="latest" hidden></section>
+        <section id="panel-session" role="tabpanel" aria-labelledby="tab-session" class="session" hidden></section>
     </main>
 
     <footer>
