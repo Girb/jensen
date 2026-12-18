@@ -108,6 +108,27 @@ if (!app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+// Certificate renewal: the host (simply.com) proves it controls the domain by putting a file in
+// .well-known/acme-challenge in the site folder for Let's Encrypt to fetch. Its IIS redirects
+// http://…/acme-challenge/<token> to https://…/acme-challenge/<token>.txt, and all requests go to
+// this app, so serve those files here (both names), before the redirect to https.
+var acmeDirectory = Path.Combine(app.Environment.ContentRootPath, ".well-known", "acme-challenge");
+app.Use(async (http, next) =>
+{
+    if (http.Request.Path.StartsWithSegments("/.well-known/acme-challenge", out var rest)
+        && rest.Value is ['/', .. var file]
+        && (file.EndsWith(".txt", StringComparison.Ordinal) ? file[..^4] : file) is { Length: > 0 } token
+        && token.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
+        && File.Exists(Path.Combine(acmeDirectory, file)))
+    {
+        http.Response.ContentType = "text/plain";
+        await http.Response.SendFileAsync(Path.Combine(acmeDirectory, file));
+        return;
+    }
+    await next();
+});
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
