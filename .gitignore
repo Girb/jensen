@@ -1,6 +1,6 @@
-# Database files and exports: generated locally, not versioned (for now)
+# Database files and raw exports: rebuilt from the legacy .mdb until results entry moves here.
+# The published JSON in web/data/ IS versioned (it is the site's data).
 data/
-web/data/
 *.mdb
 *.accdb
 *.sqlite

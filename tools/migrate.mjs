@@ -53,6 +53,19 @@ for (const t of legacy.series) {
     insSeries.run(t.id, t.sessionId, t.playerId, t.score, counted);
     stats.series++;
 }
+
+// An attendance is 2 x 10. If a player has only one series in a final session, the
+// missing one scores 0. The club later recorded it that way (e.g. 2011-11-27), but not in 2007.
+const singles = db.prepare(`
+    SELECT s.session_id, s.player_id, ss.date FROM series s JOIN session ss ON ss.id = s.session_id
+    WHERE ss.status = 'final' AND s.counted = 1
+    GROUP BY s.session_id, s.player_id HAVING COUNT(*) = 1`).all();
+const insZero = db.prepare('INSERT INTO series (session_id, player_id, score, counted) VALUES (?, ?, 0, 1)');
+for (const s of singles) {
+    insZero.run(s.session_id, s.player_id);
+    stats.zeroSeriesAdded = (stats.zeroSeriesAdded ?? 0) + 1;
+    console.log(`  added a 0-series for player ${s.player_id} in session ${s.session_id} (${s.date}), who played only one series`);
+}
 db.exec('COMMIT');
 
 // Sanity checks: in final sessions each player should have at most two counted

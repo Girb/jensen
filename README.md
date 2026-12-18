@@ -28,10 +28,10 @@ These rules live in [web/js/standings.js](web/js/standings.js), with tests in [t
 - A tie for first place is settled in a **påskerenn**, and a tie for last place in a **rotterace**.
   The page flags both.
 
-Two differences from the old site, both deliberate:
+The old site always started at 12 points instead of *N*. Every qualifying player shifts by the same amount, so the order doesn't change.
 
-- The old site always started at 12 points instead of *N*. Every qualifying player shifts by the same amount, so the order doesn't change.
-- The old site computed attendance as series ÷ 2. This only matters once in 2007: player 5 played a single series and had 14.5 attendances instead of 15.
+An attendance means 2 × 10. If someone played only one series, the missing one counts as 0.
+The migration adds that 0 automatically; this has happened once, on 2007-12-09.
 
 ## Layout
 
@@ -44,7 +44,7 @@ web/                 the website (deploy this folder)
   js/data.js         loads web/data/*.json
   js/dom.js          tiny DOM helper and HTML sanitizer for session summaries
   img/
-  data/              generated JSON (not in git)
+  data/              published JSON (generated, but committed)
 db/schema.sql        SQLite schema
 tools/
   export-mdb.ps1     legacy Access .mdb  -> data/legacy.json
@@ -71,7 +71,8 @@ and the legacy `kniksen2.mdb` is the source of truth. To refresh after entering 
 3. Upload `web/data/` to the host.
 
 The migration keeps all IDs (players, sessions and series), so old links such as `Slager.aspx?id=11` can be redirected.
-It drops sessions and series that were soft-deleted, and marks series beyond each player's two best as `counted = 0`.
+It drops sessions and series that were soft-deleted, marks series beyond each player's two best as `counted = 0`,
+and adds a 0-series where a player played only one series.
 
 `export-mdb.ps1` needs the Microsoft Access Database Engine (ACE OLE DB), which is installed with Office.
 The Node scripts need Node 22.13 or later (built-in `node:sqlite`).
