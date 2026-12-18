@@ -1,11 +1,14 @@
-// Kiegleklubben Kniksen: the server. It serves the static site (web/) and a small JSON API under /api.
+// Kiegleklubben Kniksen: the server. It serves the static site (web/) and a small JSON API under /api:
+// passkey sign-in (Auth/) and score entry (Sessions/). Finishing a session republishes web/data/*.json.
 //
 //   dotnet run                                     -> http://localhost:5080
 //   dotnet run -- invite <player id> [--admin]     -> prints a one-time invite link (bootstrap the first admin)
+//   dotnet run -- publish                          -> rewrites the public JSON in web/data from the database
 
 using System.Threading.RateLimiting;
 using Kniksen.Api.Auth;
 using Kniksen.Api.Data;
+using Kniksen.Api.Sessions;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -26,6 +29,7 @@ builder.Services.Configure<KniksenOptions>(builder.Configuration.GetSection("Kni
 builder.Services.AddSingleton<Db>();
 builder.Services.AddScoped<MemberStore>();
 builder.Services.AddScoped<Invites>();
+builder.Services.AddSingleton<Publisher>();
 
 // Passkeys: ASP.NET Core Identity's built-in WebAuthn implementation over our own member store.
 builder.Services.AddIdentityCore<Member>().AddUserStore<MemberStore>();
@@ -57,7 +61,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
     });
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("admin", p => p.RequireRole("admin"));
+    .AddPolicy("admin", p => p.RequireRole("admin"))
+    .AddPolicy("member", p => p.RequireRole("member", "admin"));
 
 builder.Services.AddRateLimiter(o =>
 {
@@ -74,6 +79,12 @@ app.Services.GetRequiredService<Db>().EnsureSchema();
 if (args is ["invite", var who, ..])
 {
     return CreateInviteFromCommandLine(app, who, args.Contains("--admin"));
+}
+if (args is ["publish", ..])
+{
+    app.Services.GetRequiredService<Publisher>().Publish();
+    Console.WriteLine($"Published to {app.Services.GetRequiredService<Publisher>().Directory}");
+    return 0;
 }
 
 app.UseExceptionHandler();
@@ -107,6 +118,7 @@ app.UseAuthorization();
 
 app.MapAuthEndpoints();
 app.MapMemberEndpoints();
+app.MapSessionEndpoints();
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 
 app.Run();

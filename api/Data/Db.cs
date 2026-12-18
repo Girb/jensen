@@ -11,6 +11,9 @@ public sealed class KniksenOptions
 
     /// <summary>The site's public address, used in invite links (e.g. https://kniksen.no).</summary>
     public string PublicUrl { get; set; } = "http://localhost:5080";
+
+    /// <summary>Where the public JSON (index.json, players.json, seasons/) is written. Default: &lt;web root&gt;/data.</summary>
+    public string? PublishDirectory { get; set; }
 }
 
 /// <summary>Opens connections to the SQLite database. Plain SQL, no ORM.</summary>

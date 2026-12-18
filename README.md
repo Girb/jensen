@@ -43,6 +43,8 @@ web/                 the website (static files)
   logg-inn.html      sign in with a passkey
   velkommen.html     invite link target: create a passkey (velkommen.html#<token>)
   medlemmer.html     admin: invite links, passkey status, revoke
+  registrer.html     members: start a session (today or an earlier date), list open and recent ones
+  slagning.html      members: score entry for one session (?id=N), live across several phones
   css/site.css
   js/standings.js    table rules (pure, also used by tests)
   js/playerstats.js  per-player statistics (pure, also used by tests)
@@ -53,12 +55,16 @@ web/                 the website (static files)
   js/dom.js          tiny DOM helper and HTML sanitizer for session summaries
   js/auth.js         passkey sign-in client (WebAuthn)
   js/members.js      member administration page
+  js/register.js     "Registrer" page
+  js/entry.js        score entry page
+  js/api.js          JSON calls to /api
   img/
   data/              published JSON (generated, but committed)
 api/                 ASP.NET Core server: static files + /api (C#, .NET 10, one package: Microsoft.Data.Sqlite)
-  Program.cs         setup; also the `invite` command
+  Program.cs         setup; also the `invite` and `publish` commands
   Data/Db.cs         SQLite access (plain SQL)
   Auth/              passkey sign-in, invites, member admin
+  Sessions/          score entry API, and the publisher that rewrites web/data/*.json
 db/schema.sql        SQLite schema (shared by the migration tools and the API)
 tools/
   export-mdb.ps1     legacy Access .mdb  -> data/legacy.json
@@ -66,15 +72,19 @@ tools/
   publish-data.mjs   data/kniksen.sqlite -> web/data/*.json
   serve.mjs          static-only dev server (no API)
   e2e-passkeys.mjs   end-to-end passkey test with a headless browser's virtual authenticator
+  e2e-entry.mjs      end-to-end score-entry test (two tabs as two phones)
+  lib/browser.mjs    headless Edge/Chrome over the DevTools protocol, for the e2e tests
 test/
 ```
 
 ## Data
 
 **SQLite** ([db/schema.sql](db/schema.sql)) is the database: one file, like Access was, but open and portable.
-The website reads read-only JSON snapshots published from it, so the server only has to serve static files.
+The public pages read read-only JSON snapshots published from it (`web/data/`), so they are plain static files.
+The API republishes them whenever a session is finished, reopened or deleted (`dotnet run --project api -- publish`
+does it by hand). `tools/publish-data.mjs` writes the same files from Node.
 
-Until results entry moves to the new site, results are still entered in the old admin (`Slagninger.aspx`),
+Until the new site goes live, results are still entered in the old admin (`Slagninger.aspx`),
 and the legacy `kniksen2.mdb` is the source of truth. To refresh after entering results:
 
 1. Download `kniksen2.mdb` from the web host (FTP: `ftp.simply.com`).
@@ -111,6 +121,24 @@ Members sign in with **passkeys** (Face ID, fingerprint or phone PIN); there are
   SameSite=Strict cookie. State-changing API calls from other origins are refused, and sign-in is rate limited.
 - Passkeys are bound to the domain: ones created on `localhost` only work on `localhost`.
 
+## Score entry
+
+Any signed-in member can register results, live at the lane or afterwards from a photo of the scoreboard.
+
+- **Registrer** (`registrer.html`, in the header when signed in) starts a session for today or an earlier date.
+  If there is already an open session that day, it is opened instead, so two phones don't start two.
+- **Registrering**: add the slagere who are playing, and type each series into the box on their row.
+  Enter saves and jumps to the next slager, so a round is typed straight through. Tap a series to correct
+  or delete it. The two best series per slager are highlighted; extra series are dashed.
+- Several phones can enter at the same time. Each polls the server every 3 seconds (an unchanged session
+  answers `204`) and updates rows in place, so nothing being typed is lost. Polling pauses in background tabs.
+- **Resultat** shows the day's ranking and the summary (referat, plain text; a blank line starts a new paragraph).
+  **Tabell** shows the season table as it would be if the session were finished now, with movement.
+- **Avslutt slagning** finishes the session: a slager with one series gets a 0 for the second, only the two best
+  count, and the result is published to the front page. Members can delete an empty session; admins can delete
+  any session and reopen a finished one for corrections.
+- Sessions are versioned (`session.version`); every change returns the full session.
+
 ## Development
 
 ```powershell
@@ -118,9 +146,14 @@ dotnet run --project api   # the full site + API at http://localhost:5080 (needs
 npm start                  # static files only, at http://localhost:8080
 npm test                   # table rules and player statistics
 
-# passkey end-to-end test (API running):
+# end-to-end tests (API running; each needs a fresh admin invite):
 node tools/e2e-passkeys.mjs (dotnet run --project api -- invite 11 --admin | Select-Object -Last 1)
+node tools/e2e-entry.mjs    (dotnet run --project api -- invite 11 --admin | Select-Object -Last 1)
 ```
+
+The entry test creates, finishes and deletes a session on 2026-12-16 (pass another date as a second argument),
+which republishes `web/data`; afterwards only the timestamp in `web/data/index.json` differs (`git checkout web/data`).
+Both tests revoke the test member's passkeys when done.
 
 ## Deployment (planned)
 
@@ -137,4 +170,5 @@ switch-over once score entry (step 4) is ready. The new app then replaces the ol
 1. ✅ Front page with migrated data
 2. ✅ Player page (`slager.html?id=N`, replaces `Slager.aspx?id=N`) with statistics
 3. ✅ Login with passkeys (`api/`)
-4. Entering scores (like today, or a new and better way)
+4. ✅ Entering scores: live from several phones, or afterwards
+5. Go live: deploy to Simply.com, redirect the old URLs (`Default.aspx`, `Slager.aspx?id=N`)

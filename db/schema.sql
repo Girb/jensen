@@ -25,7 +25,10 @@ CREATE TABLE IF NOT EXISTS session (
     id          INTEGER PRIMARY KEY,
     date        TEXT    NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
     status      TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'final')),
-    summary     TEXT    -- short HTML write-up shown on the front page
+    summary     TEXT,   -- short HTML write-up shown on the front page
+    version     INTEGER NOT NULL DEFAULT 0,   -- bumped on every change; phones poll it during live entry
+    created_by  INTEGER REFERENCES player (id),
+    updated_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS session_date ON session (date);
 
@@ -34,7 +37,9 @@ CREATE TABLE IF NOT EXISTS series (
     session_id  INTEGER NOT NULL REFERENCES session (id) ON DELETE CASCADE,
     player_id   INTEGER NOT NULL REFERENCES player (id),
     score       INTEGER NOT NULL CHECK (score BETWEEN 0 AND 90),
-    counted     INTEGER NOT NULL DEFAULT 0 CHECK (counted IN (0, 1))
+    counted     INTEGER NOT NULL DEFAULT 0 CHECK (counted IN (0, 1)),
+    entered_by  INTEGER REFERENCES player (id),   -- who typed it in (null for legacy data)
+    entered_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS series_session ON series (session_id, player_id);
 CREATE INDEX IF NOT EXISTS series_player  ON series (player_id);

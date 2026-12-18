@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Registrer – Kiegleklubben Kniksen</title>
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="css/site.css">
+    <script type="module" src="js/register.js"></script>
+</head>
+<body class="page-auth">
+    <header>
+        <a class="back" href="./">‹ Tabellen</a>
+        <p class="club" id="session"></p>
+    </header>
+    <main class="register">
+        <h1>Registrer</h1>
+        <form id="start" class="start-form">
+            <label for="date">Dato</label>
+            <input id="date" name="date" type="date" required>
+            <button class="btn primary" type="submit">Start slagning</button>
+        </form>
+        <p class="muted hint-small">Velg en tidligere dato for å føre inn en slagning i ettertid. Finnes det allerede en påbegynt slagning den dagen, åpnes den.</p>
+        <p id="message" class="message" role="status"></p>
+        <div id="sessions"><p class="loading">Laster …</p></div>
+    </main>
+</body>
+</html>

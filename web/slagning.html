@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+    <title>Slagning – Kiegleklubben Kniksen</title>
+    <meta name="color-scheme" content="dark">
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="css/site.css">
+    <script type="module" src="js/entry.js"></script>
+</head>
+<body class="page-auth page-entry">
+    <header>
+        <a class="back" href="registrer.html">‹ Registrer</a>
+        <p class="club" id="session"></p>
+    </header>
+
+    <main class="entry">
+        <div class="entry-head">
+            <h1 id="title">Slagning</h1>
+            <p class="muted"><span id="summary-line">Laster …</span> <span id="sync" class="sync"></span></p>
+        </div>
+
+        <div id="final-note" class="final-note" hidden></div>
+
+        <div class="tabs" role="tablist" aria-label="Visning">
+            <a role="tab" id="tab-entry" href="#" aria-controls="panel-entry" aria-selected="true">Registrering</a>
+            <a role="tab" id="tab-result" href="#resultat" aria-controls="panel-result" aria-selected="false" tabindex="-1">Resultat</a>
+            <a role="tab" id="tab-table" href="#tabell" aria-controls="panel-table" aria-selected="false" tabindex="-1">Tabell</a>
+        </div>
+
+        <section id="panel-entry" role="tabpanel" aria-labelledby="tab-entry">
+            <ol id="rows" class="entry-rows" aria-label="Slagere og tier"></ol>
+            <p id="rows-empty" class="muted rows-empty">Legg til slagerne som er med, og før inn tierne etter hvert. Enter lagrer og går videre til neste slager.</p>
+
+            <div class="add-players">
+                <h2>Legg til slager</h2>
+                <div id="choices"></div>
+            </div>
+
+            <div class="entry-actions">
+                <button id="finish" class="btn primary" type="button">Avslutt slagning</button>
+                <button id="delete" class="btn danger small" type="button" hidden>Slett slagning</button>
+            </div>
+        </section>
+
+        <section id="panel-result" role="tabpanel" aria-labelledby="tab-result" hidden>
+            <div id="result"></div>
+            <form id="summary-form" class="summary-form">
+                <label for="summary">Referat</label>
+                <textarea id="summary" rows="6" maxlength="5000" placeholder="Hva skjedde i dag? Tom linje gir nytt avsnitt."></textarea>
+                <div class="summary-actions">
+                    <button class="btn small" type="submit">Lagre referat</button>
+                    <span id="summary-status" class="muted" role="status"></span>
+                </div>
+            </form>
+            <div id="summary-view" class="session"><div class="summary" hidden></div></div>
+        </section>
+
+        <section id="panel-table" role="tabpanel" aria-labelledby="tab-table" hidden>
+            <div id="table"><p class="loading">Laster …</p></div>
+        </section>
+    </main>
+
+    <dialog id="edit" class="sheet" aria-labelledby="edit-title">
+        <form method="dialog" id="edit-form">
+            <h2 id="edit-title">Endre tier</h2>
+            <input id="edit-score" class="score-input big" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" aria-label="Tier">
+            <p id="edit-error" class="message"></p>
+            <div class="dialog-actions">
+                <button class="btn primary" value="save">Lagre</button>
+                <button class="btn subtle" value="cancel" formnovalidate>Avbryt</button>
+                <button class="btn danger small" value="delete" formnovalidate>Slett tieren</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="ask" class="sheet" aria-labelledby="ask-title">
+        <form method="dialog">
+            <h2 id="ask-title"></h2>
+            <div id="ask-body"></div>
+            <div class="dialog-actions">
+                <button id="ask-ok" class="btn primary" value="ok"></button>
+                <button class="btn subtle" value="cancel">Avbryt</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

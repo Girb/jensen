@@ -1,18 +1,7 @@
 // Passkey sign-in against the API (api/). Uses the browser's WebAuthn JSON helpers
 // (PublicKeyCredential.parse…OptionsFromJSON and credential.toJSON).
 
-const json = async (method, url, body) => {
-    const res = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (res.status === 204) return null;
-    const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-    if (!res.ok) throw Object.assign(new Error(data?.detail ?? data?.title ?? `${res.status}`), { status: res.status });
-    return data;
-};
+import { api as json } from './api.js';
 
 export const passkeysSupported = () =>
     typeof PublicKeyCredential !== 'undefined' && typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function';
@@ -53,7 +42,7 @@ export function describeError(err) {
     return err?.message || 'Noe gikk galt.';
 }
 
-/** Fills a header slot with "Logg inn" or "Navn · Logg ut". Stays empty when there is no API (static hosting). */
+/** Fills a header slot with "Logg inn", or "Registrer · [Medlemmer ·] Navn · Logg ut". Stays empty when there is no API (static hosting). */
 export async function renderSessionLink(el) {
     if (!el) return;
     const res = await fetch('/api/session', { credentials: 'same-origin' }).catch(() => null);
@@ -67,6 +56,7 @@ export async function renderSessionLink(el) {
     const out = a('Logg ut', '#');
     out.addEventListener('click', async e => { e.preventDefault(); await signOut(); location.reload(); });
     el.replaceChildren(
+        a('Registrer', 'registrer.html'), ' · ',
         ...(session.role === 'admin' ? [a('Medlemmer', 'medlemmer.html'), ' · '] : []),
         Object.assign(document.createElement('span'), { textContent: session.firstName }), ' · ', out);
 }

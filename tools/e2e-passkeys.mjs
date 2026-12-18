@@ -9,92 +9,23 @@
 // player -> reusing the used invite fails -> revoking passkeys ends the session.
 // Leaves the test player WITHOUT passkeys at the end (they were revoked).
 
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { launch, redeemInvite } from './lib/browser.mjs';
 
 const [inviteUrl, otherPlayer = '16'] = process.argv.slice(2);
 if (!inviteUrl) { console.error('usage: node tools/e2e-passkeys.mjs <invite url> [other player id]'); process.exit(1); }
 const origin = new URL(inviteUrl).origin;
 
-const browsers = [
-    process.env.BROWSER,
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    '/usr/bin/chromium', '/usr/bin/google-chrome',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-].filter(Boolean);
-const exe = browsers.find(existsSync);
-if (!exe) throw new Error('No Chromium-based browser found; set BROWSER=<path>.');
-
-const profile = mkdtempSync(join(tmpdir(), 'kniksen-e2e-'));
-const port = 9300 + Math.floor(Math.random() * 500);
-const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let ws, nextId = 1;
-const pending = new Map();
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = nextId++;
-    pending.set(id, { resolve, reject });
-    ws.send(JSON.stringify({ id, method, params }));
-});
-const evaluate = async expression => {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-};
-const waitFor = async (expression, what, ms = 10000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) {
-        if (await evaluate(expression).catch(() => false)) return;
-    }
-    throw new Error(`timed out waiting for ${what}`);
-};
-const navigate = async url => {
-    await send('Page.navigate', { url });
-    await waitFor(`document.readyState === 'complete' && location.href.startsWith(${JSON.stringify(url.split('#')[0])})`, `load ${url}`);
-};
-const api = (method, path, body) => evaluate(`fetch(${JSON.stringify(path)}, {
-    method: ${JSON.stringify(method)}, credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' } ${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''}
-}).then(async r => ({ status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) }))`);
-
 const step = (name) => console.log(`✓ ${name}`);
 
+const browser = await launch();
 try {
-    let targets;
-    for (let i = 0; i < 50 && !targets; i++) {
-        await sleep(200);
-        targets = await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json()).catch(() => null);
-    }
-    const page = targets.find(t => t.type === 'page');
-    ws = new WebSocket(page.webSocketDebuggerUrl);
-    ws.onmessage = e => {
-        const msg = JSON.parse(e.data);
-        if (msg.id && pending.has(msg.id)) {
-            const { resolve, reject } = pending.get(msg.id);
-            pending.delete(msg.id);
-            msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
-        }
-    };
-    await new Promise(r => { ws.onopen = r; });
-    await send('Page.enable');
-    await send('WebAuthn.enable');
-    await send('WebAuthn.addVirtualAuthenticator', { options: {
-        protocol: 'ctap2', transport: 'internal', hasResidentKey: true,
-        hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
-    } });
+    const { evaluate, waitFor, navigate, api, addAuthenticator } = await browser.page();
+    await addAuthenticator();
 
     // 1. Redeem the admin invite.
-    await navigate(inviteUrl);
-    await waitFor(`!document.getElementById('step-create').hidden`, 'invite page');
-    const greeting = await evaluate(`document.getElementById('title').textContent`);
+    const greeting = await redeemInvite({ evaluate, waitFor, navigate }, inviteUrl);
     assert.equal(await evaluate('location.hash'), '', 'token removed from the address bar');
-    await evaluate(`document.getElementById('create').click()`);
-    await waitFor(`!document.getElementById('step-done').hidden || document.getElementById('message').textContent`, 'registration');
-    assert.equal(await evaluate(`document.getElementById('message').textContent`), '', 'registration error');
     let s = await api('GET', '/api/session');
     assert.equal(s.status, 200);
     assert.equal(s.body.role, 'admin');
@@ -148,8 +79,5 @@ try {
     console.error('✗', err.message);
     process.exitCode = 1;
 } finally {
-    ws?.close();
-    proc.kill();
-    await sleep(300);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await browser.close();
 }
