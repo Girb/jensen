@@ -1,9 +1,10 @@
 // Score entry for one session (slagning.html?id=N).
 //
 // Made for a phone at the lane: every slager has a row with their series so far and a box
-// for the next one. Enter saves and jumps to the next slager, so a round is typed straight
-// through. Several phones can enter at once: the page polls the server (cheap: 204 when
-// nothing changed) and updates rows in place without disturbing what is being typed.
+// for the next one. Enter (or ✓) saves and jumps to the next slager, so a round is typed straight
+// through; leaving the box also saves (iPhones have no Enter key on the number pad).
+// Several phones can enter at once: the page polls the server (cheap: 204 when nothing
+// changed) and updates rows in place without disturbing what is being typed.
 // Also works for catching up afterwards from a photo of the scoreboard.
 import { h, sanitizeHtml } from './dom.js';
 import { api } from './api.js';
@@ -11,6 +12,7 @@ import { getSession, renderSessionLink } from './auth.js';
 import { getIndex, getPlayers, getSeason } from './data.js';
 import { computeStandings, roundedAverage, MIN_ATTENDANCE } from './standings.js';
 import { fetchLog, logItems } from './auditlog.js';
+import { explainChanges } from './explain.js';
 
 const MAX_SCORE = 90;
 const POLL_MS = 3000, POLL_FINAL_MS = 15000;
@@ -195,7 +197,17 @@ function createRow(id) {
         type: 'text', className: 'score-input', autocomplete: 'off', maxLength: 2,
         attrs: { inputmode: 'numeric', pattern: '[0-9]*', enterkeyhint: 'next', placeholder: '+', 'aria-label': `Ny tier for ${fullName(id)}` },
     });
-    const form = h('form', { className: 'row-form', noValidate: true, onsubmit: e => { e.preventDefault(); addScore(id, input); } }, input);
+    input.addEventListener('input', () => input.classList.remove('invalid'));
+    // iPhones have no Enter key on the number pad: a typed score is also saved when the box loses
+    // focus ("Ferdig", the arrows above the keyboard, or tapping elsewhere), and with the ✓ button.
+    input.addEventListener('blur', () => addScore(id, input, { advance: false }));
+    const save = h('button', {
+        type: 'submit', className: 'save-btn', textContent: '✓',
+        // Keep the focus in the box, so the button stays put and the keyboard stays up.
+        onpointerdown: e => e.preventDefault(), onmousedown: e => e.preventDefault(),
+        attrs: { 'aria-label': `Lagre tieren for ${fullName(id)}` },
+    });
+    const form = h('form', { className: 'row-form', noValidate: true, onsubmit: e => { e.preventDefault(); addScore(id, input); } }, input, save);
     const row = {
         id, input, form,
         chips: h('div', { className: 'chips' }),
@@ -302,8 +314,10 @@ function renderTable(groups) {
     const box = $('table');
     if (!seasonSessions) return;
     const today = { results: [...groups].map(([playerId, series]) => ({ playerId, scores: countedOf(series).map(s => s.score) })) };
-    const before = new Map(computeStandings(seasonSessions).rows.map(r => [r.playerId, r]));
-    const { rows, qualifiedCount } = computeStandings([...seasonSessions, today]);
+    const beforeStandings = computeStandings(seasonSessions);
+    const before = new Map(beforeStandings.rows.map(r => [r.playerId, r]));
+    const after = computeStandings([...seasonSessions, today]);
+    const { rows, qualifiedCount } = after;
     const playing = new Set(groups.keys());
 
     const move = r => {
@@ -343,7 +357,20 @@ function renderTable(groups) {
                 h('th', { scope: 'col', className: 'n' }, 'Snitt'),
                 h('th', { scope: 'col', className: 'n total' }, 'Poeng'))),
             h('tbody', {}, trs))),
-        h('p', { className: 'muted table-note' }, `${qualifiedCount} kvalifiserte slagere · minst ${MIN_ATTENDANCE} oppmøter for å oppnå poeng`));
+        h('p', { className: 'muted table-note' }, `${qualifiedCount} kvalifiserte slagere · minst ${MIN_ATTENDANCE} oppmøter for å oppnå poeng`),
+        renderExplanation(beforeStandings, after, playing));
+}
+
+/** Why the table moves: who passes whom, in attendance and in average (explain.js). */
+function renderExplanation(before, after, playing) {
+    const { notes, items } = explainChanges(before, after, { name: shortName, playing, formatAverage: v => nb.format(v) });
+    if (!notes.length && !items.length) return null;
+    return h('section', { className: 'explain' },
+        h('h2', {}, isFinal() ? 'Dette endret slagningen' : 'Hvis dette står seg'),
+        notes.map(n => h('p', { className: 'explain-note' }, n)),
+        h('ul', { className: 'explain-list' }, items.map(i => h('li', {},
+            h('p', { className: 'explain-title' }, h('strong', {}, shortName(i.playerId)), ` – ${i.title}`),
+            i.lines.map(l => h('p', {}, l))))));
 }
 
 // The session's change log, under the results. Loaded when opened, and refreshed on every change.
@@ -370,17 +397,25 @@ function addPlayer(id) {
     rowEls.get(id)?.input.focus();
 }
 
-async function addScore(id, input) {
+/**
+ * Saves the score typed in a row's box. Enter and ✓ (advance) then move on to the next slager;
+ * leaving the box (blur) just saves, and does nothing if the box is empty.
+ */
+async function addScore(id, input, { advance = true } = {}) {
     const value = input.value.trim();
-    if (value === '') { focusNext(id); return; }
+    if (value === '') { if (advance) focusNext(id); return; }
     if (!/^\d{1,2}$/.test(value) || Number(value) > MAX_SCORE) {
-        toast(`En tier er et tall fra 0 til ${MAX_SCORE}.`);
-        input.select();
+        input.classList.add('invalid');
+        if (advance || input.dataset.warned !== value) toast(`En tier er et tall fra 0 til ${MAX_SCORE}.`);
+        input.dataset.warned = value;   // don't repeat the toast for the same value on every blur
+        if (advance) input.select();
         return;
     }
     const score = Number(value);
     input.value = '';
-    focusNext(id);
+    input.classList.remove('invalid');
+    delete input.dataset.warned;
+    if (advance) focusNext(id);
     saving.set(id, [...(saving.get(id) ?? []), score]);
     render();
     const settle = () => {

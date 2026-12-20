@@ -131,12 +131,15 @@ Any signed-in member can register results, live at the lane or afterwards from a
 - **Registrer** (`registrer.html`, in the header when signed in) starts a session for today or an earlier date.
   If there is already an open session that day, it is opened instead, so two phones don't start two.
 - **Registrering**: add the slagere who are playing, and type each series into the box on their row.
-  Enter saves and jumps to the next slager, so a round is typed straight through. Tap a series to correct
+  Enter (or the ✓ shown while typing) saves and jumps to the next slager, so a round is typed straight through.
+  Leaving the box also saves: iPhones have no Enter key on the number pad. Tap a series to correct
   or delete it. The two best series per slager are highlighted; extra series are dashed.
 - Several phones can enter at the same time. Each polls the server every 3 seconds (an unchanged session
   answers `204`) and updates rows in place, so nothing being typed is lost. Polling pauses in background tabs.
 - **Resultat** shows the day's ranking and the summary (referat, plain text; a blank line starts a new paragraph).
-  **Tabell** shows the season table as it would be if the session were finished now, with movement.
+  **Tabell** shows the season table as it would be if the session were finished now, with movement, and under
+  it "Hvis dette står seg": who passes whom in attendance and average, and what it does to the points
+  ([web/js/explain.js](web/js/explain.js)).
 - **Avslutt slagning** finishes the session: a slager with one series gets a 0 for the second, only the two best
   count, and the result is published to the front page. Members can delete an empty session; admins can delete
   any session and reopen a finished one for corrections.
